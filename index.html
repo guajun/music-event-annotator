@@ -1,0 +1,3912 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FL-Label — 音乐分轨离散事件标注与预览工具</title>
+<style>
+  :root {
+    --bg-app: #181c22;
+    --bg-panel: #222730;
+    --bg-panel-hi: #2b313c;
+    --bg-input: #171b21;
+    --bg-grid: #1e232b;
+    --border: #343c4a;
+    --border-dark: #111418;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --text-muted: #64748b;
+    --accent: #ff9f43;
+    --accent-dim: rgba(255, 159, 67, 0.18);
+    --mint: #55efc4;
+    --cyan: #4bcffa;
+    --danger: #ff6b6b;
+    --select: #54a0ff;
+    --sidebar-w: 236px;
+    --inspector-w: 276px;
+    --toolbar-h: 48px;
+    --subbar-h: 36px;
+    --ruler-h: 28px;
+    --wave-h: 58px;
+    --status-h: 26px;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    --sans: "Inter", "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg-app); color: var(--text);
+    font-family: var(--sans); font-size: 12px;
+  }
+  input, select, textarea, button { font-family: inherit; font-size: 12px; color: var(--text); }
+  input, textarea, select { user-select: text; }
+
+  /* Layout */
+  #app {
+    display: flex; flex-direction: column;
+    width: 100vw; height: 100vh; overflow: hidden;
+  }
+
+  /* Top Toolbar */
+  .toolbar {
+    height: var(--toolbar-h); min-height: var(--toolbar-h);
+    background: linear-gradient(180deg, #2a303b 0%, #20252e 100%);
+    border-bottom: 1px solid var(--border-dark);
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 10px; overflow-x: auto; overflow-y: hidden;
+  }
+  .toolbar::-webkit-scrollbar { height: 4px; }
+  .toolbar::-webkit-scrollbar-thumb { background: #3e4756; border-radius: 2px; }
+
+  .brand {
+    display: flex; align-items: center; gap: 7px;
+    padding-right: 10px; border-right: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .brand-icon {
+    width: 24px; height: 24px; border-radius: 6px;
+    background: linear-gradient(135deg, #ff9f43, #ee5253);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; color: #16191e; font-size: 13px;
+    box-shadow: 0 2px 6px rgba(255, 159, 67, 0.35);
+  }
+  .brand-title { font-weight: 700; font-size: 13px; letter-spacing: 0.3px; }
+  .brand-sub { font-size: 10px; color: var(--text-muted); display: block; line-height: 1; }
+
+  .tb-group {
+    display: flex; align-items: center; gap: 4px;
+    padding-right: 8px; border-right: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .tb-group:last-child { border-right: none; padding-right: 0; }
+
+  .btn {
+    height: 28px; padding: 0 9px;
+    background: #2c3340; border: 1px solid #3c4556;
+    border-radius: 4px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+    white-space: nowrap; transition: all 0.1s;
+    color: var(--text);
+  }
+  .btn:hover { background: #374050; border-color: #4f5b70; }
+  .btn:active { transform: translateY(0.5px); }
+  .btn.active {
+    background: var(--accent-dim); border-color: var(--accent); color: var(--accent);
+    box-shadow: inset 0 0 8px rgba(255, 159, 67, 0.15);
+  }
+  .btn.active-mint {
+    background: rgba(85, 239, 196, 0.15); border-color: var(--mint); color: var(--mint);
+  }
+  .btn.active-danger {
+    background: rgba(255, 107, 107, 0.18); border-color: var(--danger); color: var(--danger);
+  }
+  .btn.primary {
+    background: linear-gradient(180deg, #ffab57, #f0892b);
+    border-color: #ffbe76; color: #15181d; font-weight: 600;
+  }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn.icon-only { width: 28px; padding: 0; justify-content: center; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* LCD Display (FL Studio style) */
+  .lcd {
+    background: #101418; border: 1px solid #384150; border-radius: 4px;
+    padding: 2px 9px; height: 32px;
+    display: flex; flex-direction: column; justify-content: center;
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.7);
+    min-width: 112px;
+  }
+  .lcd-time {
+    font-family: var(--mono); font-size: 13px; font-weight: 700;
+    color: #55efc4; letter-spacing: 0.6px; line-height: 1.1;
+  }
+  .lcd-bar {
+    font-family: var(--mono); font-size: 10px; color: #ff9f43; line-height: 1.1;
+  }
+
+  .num-field {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--bg-input); border: 1px solid #343d4c;
+    border-radius: 4px; height: 28px; padding: 0 6px;
+  }
+  .num-field label { font-size: 10px; color: var(--text-dim); font-weight: 600; }
+  .num-field input {
+    width: 48px; background: transparent; border: none; outline: none;
+    font-family: var(--mono); font-size: 12px; text-align: right; color: var(--accent);
+  }
+  .num-field select {
+    background: var(--bg-input); border: none; outline: none;
+    color: var(--text); cursor: pointer;
+  }
+
+  /* Subbar: Active Label & Quick Presets & Zoom */
+  .subbar {
+    height: var(--subbar-h); min-height: var(--subbar-h);
+    background: #1e232c; border-bottom: 1px solid var(--border-dark);
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 10px; overflow-x: auto; overflow-y: hidden;
+  }
+  .subbar::-webkit-scrollbar { height: 3px; }
+  .subbar-label { color: var(--text-dim); font-size: 11px; white-space: nowrap; }
+  .label-input {
+    background: var(--bg-input); border: 1px solid #3c4657; border-radius: 4px;
+    height: 24px; padding: 0 8px; width: 120px; outline: none; color: #fff;
+  }
+  .label-input:focus { border-color: var(--accent); }
+
+  .preset-pills { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+  .pill {
+    height: 22px; padding: 0 8px; border-radius: 11px;
+    background: #2a313e; border: 1px solid #3b4455;
+    color: var(--text-dim); font-size: 11px; cursor: pointer;
+    display: inline-flex; align-items: center; transition: all 0.1s;
+    white-space: nowrap;
+  }
+  .pill:hover { border-color: var(--accent); color: var(--text); }
+  .pill.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+
+  .spacer { flex: 1; }
+
+  .zoom-box { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .zoom-box input[type="range"] { width: 74px; accent-color: var(--accent); cursor: pointer; }
+
+  /* Main Workspace */
+  .workspace {
+    flex: 1; display: flex; overflow: hidden; position: relative;
+  }
+
+  /* Left + Center DAW Area */
+  .daw-area {
+    flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0;
+  }
+
+  /* Top Timeline Header Row (Corner + Ruler/Waveform) */
+  .timeline-top {
+    display: flex; flex-shrink: 0;
+    border-bottom: 1px solid var(--border-dark);
+    background: #1b2028;
+  }
+  .corner-box {
+    width: var(--sidebar-w); min-width: var(--sidebar-w);
+    border-right: 1px solid var(--border);
+    padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between;
+    background: #212630;
+  }
+  .corner-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .corner-title { font-weight: 700; font-size: 12px; color: var(--text); }
+  .audio-badge {
+    font-size: 10px; color: var(--text-dim);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: 215px; background: #171b22; padding: 3px 6px;
+    border-radius: 3px; border: 1px solid #2e3542;
+  }
+  .audio-badge.loaded { color: var(--mint); border-color: rgba(85, 239, 196, 0.35); }
+
+  .ruler-wave-wrap {
+    flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0;
+    position: relative;
+  }
+  #rulerCanvas {
+    width: 100%; height: var(--ruler-h); display: block; cursor: ew-resize;
+    border-bottom: 1px solid #2d3440;
+  }
+  #waveCanvas {
+    width: 100%; height: var(--wave-h); display: block; cursor: pointer;
+    background: #14181e;
+  }
+
+  /* Main Tracks Body (Sidebar + Piano Roll Grid) */
+  .tracks-body {
+    flex: 1; display: flex; overflow: hidden; position: relative;
+  }
+  .track-sidebar {
+    width: var(--sidebar-w); min-width: var(--sidebar-w);
+    background: #20252e; border-right: 1px solid var(--border);
+    overflow: hidden; position: relative;
+  }
+  .track-sidebar-inner { position: relative; width: 100%; }
+
+  .track-row-hdr {
+    display: flex; align-items: stretch;
+    border-bottom: 1px solid #161a20;
+    background: #232933; transition: background 0.1s;
+    position: relative;
+  }
+  .track-row-hdr:nth-child(even) { background: #262c37; }
+  .track-row-hdr.selected-track { background: #2c3544; }
+  .track-row-hdr.muted { opacity: 0.55; }
+
+  .track-color-strip {
+    width: 7px; cursor: pointer; flex-shrink: 0; position: relative;
+  }
+  .track-color-strip input[type="color"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .track-info {
+    flex: 1; min-width: 0; padding: 4px 6px;
+    display: flex; flex-direction: column; justify-content: center; gap: 3px;
+  }
+  .track-top-line {
+    display: flex; align-items: center; gap: 4px;
+  }
+  .track-index {
+    font-family: var(--mono); font-size: 10px; color: var(--text-muted);
+    background: #181c22; padding: 0 4px; border-radius: 3px; flex-shrink: 0;
+  }
+  .track-name {
+    font-weight: 600; font-size: 12px; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    cursor: text; flex: 1;
+  }
+  .track-name-input {
+    width: 100%; background: #14171d; border: 1px solid var(--accent);
+    border-radius: 3px; padding: 1px 4px; font-size: 12px; outline: none;
+  }
+  .track-controls {
+    display: flex; align-items: center; gap: 3px;
+  }
+  .trk-btn {
+    height: 18px; min-width: 19px; padding: 0 4px;
+    border-radius: 3px; border: 1px solid #394252; background: #1b2028;
+    color: var(--text-dim); font-size: 10px; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .trk-btn:hover { border-color: #5b687e; color: #fff; }
+  .trk-btn.on-mute { background: #e17055; border-color: #fab1a0; color: #16191e; }
+  .trk-btn.on-solo { background: #fdcb6e; border-color: #ffeaa7; color: #16191e; }
+  .trk-btn.on-cue { background: rgba(75, 207, 250, 0.2); border-color: var(--cyan); color: var(--cyan); }
+  .trk-btn.on-lock { background: rgba(255, 107, 107, 0.2); border-color: var(--danger); color: var(--danger); }
+  .trk-btn.has-stem { background: rgba(85, 239, 196, 0.2); border-color: var(--mint); color: var(--mint); }
+  .trk-count {
+    margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--text-muted);
+  }
+
+  .add-track-row {
+    padding: 8px; text-align: center;
+  }
+
+  /* Grid Canvas Container */
+  .grid-wrap {
+    flex: 1; position: relative; overflow: hidden; background: var(--bg-grid);
+  }
+  #gridCanvas {
+    width: 100%; height: 100%; display: block;
+  }
+
+  /* Scrollbars for Grid */
+  .h-scrollbar {
+    height: 12px; background: #15181e; border-top: 1px solid #282f3b;
+    display: flex; align-items: center; position: relative;
+  }
+  .h-scroll-corner {
+    width: var(--sidebar-w); min-width: var(--sidebar-w);
+    height: 100%; background: #1a1e26; border-right: 1px solid var(--border);
+  }
+  .h-scroll-track {
+    flex: 1; height: 100%; position: relative; cursor: pointer;
+  }
+  .h-scroll-thumb {
+    position: absolute; top: 2px; height: 8px; min-width: 28px;
+    background: #485366; border-radius: 4px; cursor: grab;
+  }
+  .h-scroll-thumb:hover, .h-scroll-thumb.dragging { background: var(--accent); }
+
+  /* Inline Label Editor Popup */
+  #inlineEditor {
+    position: fixed; display: none; z-index: 200;
+    background: #14181f; border: 2px solid var(--accent); border-radius: 4px;
+    padding: 2px 6px; color: #fff; font-weight: 600; font-size: 12px;
+    outline: none; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+    min-width: 90px;
+  }
+
+  /* Right Inspector Panel */
+  .inspector {
+    width: var(--inspector-w); min-width: var(--inspector-w);
+    background: var(--bg-panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+    transition: width 0.15s, min-width 0.15s;
+  }
+  .inspector.collapsed { width: 0; min-width: 0; border-left: none; }
+
+  .insp-tabs {
+    display: flex; border-bottom: 1px solid var(--border); background: #1c2028;
+  }
+  .insp-tab {
+    flex: 1; padding: 8px 6px; text-align: center; cursor: pointer;
+    font-weight: 600; font-size: 11px; color: var(--text-dim);
+    border-bottom: 2px solid transparent;
+  }
+  .insp-tab.active { color: var(--accent); border-bottom-color: var(--accent); background: #232833; }
+
+  .insp-body {
+    flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .insp-body::-webkit-scrollbar { width: 6px; }
+  .insp-body::-webkit-scrollbar-thumb { background: #3b4455; border-radius: 3px; }
+
+  .card {
+    background: #1b2028; border: 1px solid #2e3644; border-radius: 6px;
+    padding: 9px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 700; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: 0.5px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .form-row { display: flex; flex-direction: column; gap: 3px; }
+  .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .form-row label { font-size: 11px; color: var(--text-dim); }
+  .form-ctrl {
+    width: 100%; background: var(--bg-input); border: 1px solid #353e4e;
+    border-radius: 4px; padding: 5px 7px; outline: none; color: var(--text);
+  }
+  .form-ctrl:focus { border-color: var(--accent); }
+  .form-ctrl.mono { font-family: var(--mono); }
+
+  /* Event List Table in Inspector */
+  .event-list-item {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 7px; border-radius: 4px; cursor: pointer;
+    border: 1px solid transparent; background: #1d222b;
+    font-size: 11px;
+  }
+  .event-list-item:hover { background: #272e3a; }
+  .event-list-item.selected { border-color: var(--accent); background: rgba(255, 159, 67, 0.12); }
+  .ev-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+  .ev-lbl { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev-time { font-family: var(--mono); font-size: 10px; color: var(--text-dim); }
+
+  /* Bottom Status Bar (FL Hint Bar) */
+  .statusbar {
+    height: var(--status-h); min-height: var(--status-h);
+    background: #14171d; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 10px; font-size: 11px; color: var(--text-dim); gap: 12px;
+  }
+  .hint-text {
+    color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .status-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; font-family: var(--mono); font-size: 11px; }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+    display: none; align-items: center; justify-content: center; z-index: 500;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #222832; border: 1px solid #3f495b; border-radius: 8px;
+    width: 560px; max-width: 92vw; max-height: 85vh;
+    display: flex; flex-direction: column;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7);
+  }
+  .modal-hdr {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    font-weight: 700; font-size: 14px;
+  }
+  .modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .modal-ftr {
+    padding: 10px 16px; border-top: 1px solid var(--border);
+    display: flex; justify-content: flex-end; gap: 8px;
+  }
+  .preview-code {
+    background: #12151a; border: 1px solid #313948; border-radius: 5px;
+    padding: 10px; font-family: var(--mono); font-size: 11px;
+    color: #c8d6e5; max-height: 240px; overflow: auto;
+    white-space: pre; user-select: text;
+  }
+
+  .shortcut-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .sc-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #191e26; padding: 6px 9px; border-radius: 4px;
+    border: 1px solid #2b3340; font-size: 11px;
+  }
+  .kbd {
+    font-family: var(--mono); font-size: 10px; font-weight: 700;
+    background: #2e3645; border: 1px solid #495469; border-radius: 3px;
+    padding: 2px 6px; color: var(--accent);
+  }
+
+  /* Drag-and-drop overlay */
+  #dropOverlay {
+    position: fixed; inset: 0; z-index: 900;
+    background: rgba(255, 159, 67, 0.14);
+    border: 3px dashed var(--accent);
+    display: none; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  #dropOverlay.show { display: flex; }
+  .drop-msg {
+    background: #1a1f27; border: 1px solid var(--accent);
+    padding: 20px 34px; border-radius: 10px; font-size: 16px; font-weight: 700;
+    color: var(--accent); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  }
+
+  /* Toast */
+  #toast {
+    position: fixed; bottom: 38px; left: 50%; transform: translateX(-50%) translateY(16px);
+    background: #141820; border: 1px solid var(--accent); color: var(--text);
+    padding: 7px 16px; border-radius: 20px; font-size: 12px; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: all 0.2s; z-index: 800;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TOP TOOLBAR -->
+  <div class="toolbar">
+    <div class="brand">
+      <div class="brand-icon">FL</div>
+      <div>
+        <div class="brand-title">FL-Label</div>
+        <span class="brand-sub">分轨离散事件标注器</span>
+      </div>
+    </div>
+
+    <!-- File I/O -->
+    <div class="tb-group">
+      <button class="btn primary" id="btnLoadAudio" title="加载本地音频 (MP3/WAV/FLAC/OGG)，也可直接拖入网页">🎵 加载音乐</button>
+      <input type="file" id="audioFileInput" accept="audio/*" hidden />
+      <input type="file" id="stemFileInput" accept="audio/*" hidden />
+      <button class="btn" id="btnImportLabels" title="导入标注文件 (JSON / CSV / TSV / Audacity TXT)">📂 导入Label</button>
+      <input type="file" id="labelFileInput" accept=".json,.csv,.tsv,.txt" hidden />
+      <button class="btn" id="btnExportLabels" title="预览并导出标注数据 (JSON / CSV / TSV)">💾 导出Label</button>
+      <button class="btn" id="btnDemo" title="生成合成节拍音频与示例多轨标注，立即体验">✨ 示例工程</button>
+    </div>
+
+    <!-- FL Studio Tool Modes -->
+    <div class="tb-group">
+      <button class="btn icon-only active" data-tool="draw" title="画笔模式 (P): 左键创建/拖拽/调长，右键删除">✏️</button>
+      <button class="btn icon-only" data-tool="brush" title="连刷模式 (B): 按网格连续绘制标签事件">🖌️</button>
+      <button class="btn icon-only" data-tool="select" title="框选模式 (E): 左键框选多个事件 (任意模式可按 Ctrl+左键)">⬚</button>
+      <button class="btn icon-only" data-tool="slice" title="切割模式 (C): 点击或划过事件将其切分为两段">✂️</button>
+    </div>
+
+    <!-- Transport -->
+    <div class="tb-group">
+      <button class="btn icon-only" id="btnPlay" title="播放 / 暂停 (Space)">▶</button>
+      <button class="btn icon-only" id="btnStop" title="停止并归位 (Home)">⏹</button>
+      <button class="btn icon-only" id="btnLoop" title="循环选区开关 (L) — 在时间标尺右键拖拽可设定循环区间">🔁</button>
+      <div class="lcd" title="当前播放位置 (时间 / 小节:拍)">
+        <div class="lcd-time" id="lcdTime">00:00.000</div>
+        <div class="lcd-bar" id="lcdBar">Bar 1 : 1.00</div>
+      </div>
+      <div class="num-field" title="播放倍速 (慢速更方便精准对齐)">
+        <label>倍速</label>
+        <select id="selRate">
+          <option value="0.25">0.25x</option>
+          <option value="0.5">0.5x</option>
+          <option value="0.75">0.75x</option>
+          <option value="1" selected>1.0x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+        </select>
+      </div>
+      <div class="num-field" title="音乐音量调节 (点击左侧喇叭可一键静音)" style="gap:5px;padding:0 7px">
+        <button id="btnMusicMute" style="background:none;border:none;cursor:pointer;padding:0;font-size:13px;line-height:1" title="点击静音 / 取消静音">🔊</button>
+        <label style="white-space:nowrap">音乐</label>
+        <input type="range" id="rngMusicVol" min="0" max="1.5" step="0.01" value="0.9" style="width:78px;accent-color:var(--mint);cursor:pointer" />
+        <span id="lblMusicVol" style="font-family:var(--mono);font-size:11px;color:var(--mint);width:34px;text-align:right">90%</span>
+      </div>
+      <button class="btn icon-only" id="btnMetro" title="节拍器开关 (M)">⏱</button>
+      <button class="btn icon-only active-mint" id="btnCue" title="事件提示音开关: 播放经过标签时发出轻柔分轨提示音，方便听觉校验对齐">🔔</button>
+      <button class="btn" id="btnTapRec" title="实时键盘打点 (R): 播放时按数字键 1-9 在对应轨道实时写入事件">🎹 键盘打点</button>
+    </div>
+
+    <!-- Grid / BPM / Snap -->
+    <div class="tb-group">
+      <div class="num-field" title="曲速 BPM (用于节拍网格吸附)">
+        <label>BPM</label>
+        <input type="number" id="inpBpm" value="120" min="30" max="300" step="0.5" />
+      </div>
+      <button class="btn" id="btnTapBpm" title="连续点击测速 (Tap Tempo)">Tap</button>
+      <div class="num-field" title="网格起始偏移 (毫秒)，用于对齐第一拍">
+        <label>偏移ms</label>
+        <input type="number" id="inpOffset" value="0" step="10" style="width:52px" />
+      </div>
+      <div class="num-field" title="网格吸附精度 (按住 Alt 可临时自由拖动)">
+        <label>吸附</label>
+        <select id="selSnap">
+          <option value="none">关闭(自由)</option>
+          <option value="bar">1 小节</option>
+          <option value="half">1/2 拍</option>
+          <option value="beat">1 拍</option>
+          <option value="step" selected>1/4 拍 (16分)</option>
+          <option value="step32">1/8 拍 (32分)</option>
+          <option value="triplet">1/3 拍 (三连音)</option>
+          <option value="0.1">0.1 秒</option>
+          <option value="0.05">0.05 秒</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Undo / Redo / Panel / Help -->
+    <div class="tb-group">
+      <button class="btn icon-only" id="btnUndo" title="撤销 (Ctrl+Z)">↶</button>
+      <button class="btn icon-only" id="btnRedo" title="重做 (Ctrl+Y)">↷</button>
+      <button class="btn active" id="btnToggleInspector" title="显示/隐藏右侧属性与事件列表面板">属性栏</button>
+      <button class="btn icon-only" id="btnHelp" title="快捷键与操作指南 (?)">?</button>
+    </div>
+  </div>
+
+  <!-- SUBBAR: Active Label, Presets, Wave Overlay, Zoom -->
+  <div class="subbar">
+    <span class="subbar-label">绘制标签:</span>
+    <input type="text" class="label-input" id="inpActiveLabel" placeholder="留空则用轨道默认" title="新建事件时填入的标签名；留空则自动使用目标轨道的默认标签" />
+    <div class="preset-pills" id="presetPills"></div>
+
+    <div class="spacer"></div>
+
+    <button class="btn" id="btnWaveBg" style="height:24px;font-size:11px" title="在事件网格背景叠加主波形，便于视觉对齐瞬态">〰 网格波形叠加</button>
+    <button class="btn" id="btnFocusPlayhead" style="height:24px;font-size:11px" title="将镜头拉回当前播放头时间戳 (快捷键 F)">🎯 定位播放头 (F)</button>
+    <button class="btn" id="btnFollow" style="height:24px;font-size:11px" title="播放时自动翻页跟随 (手动平移或滚动时会自动解除，不禁止移出视角)">👁 自动跟随</button>
+
+    <div class="zoom-box" title="横向缩放 (Ctrl + 滚轮)">
+      <span class="subbar-label">横缩</span>
+      <input type="range" id="rngZoomX" min="20" max="600" value="140" />
+    </div>
+    <div class="zoom-box" title="纵向缩放 (Alt + 滚轮)">
+      <span class="subbar-label">轨高</span>
+      <input type="range" id="rngZoomY" min="36" max="110" value="56" />
+    </div>
+    <button class="btn" id="btnFit" style="height:24px;font-size:11px" title="自适应全曲宽度">适配全曲</button>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="workspace">
+    <div class="daw-area">
+      <!-- Top Fixed Ruler + Master Waveform -->
+      <div class="timeline-top">
+        <div class="corner-box">
+          <div class="corner-row">
+            <span class="corner-title">分轨列表 (Tracks)</span>
+            <button class="btn" id="btnAddTrackTop" style="height:22px;padding:0 7px;font-size:11px">+ 新轨</button>
+          </div>
+          <div class="audio-badge" id="audioBadge">未加载音频 (可拖入文件或点示例)</div>
+          <div class="corner-row" title="调节事件提示音与节拍器的独立音量">
+            <span style="font-size:10px;color:var(--text-muted)">提示音量</span>
+            <input type="range" id="rngCueVol" min="0" max="1.5" step="0.02" value="0.9" style="width:104px;accent-color:var(--accent);cursor:pointer" />
+            <span id="lblCueVol" style="font-family:var(--mono);font-size:10px;color:var(--text-dim);width:34px;text-align:right">90%</span>
+          </div>
+        </div>
+        <div class="ruler-wave-wrap">
+          <canvas id="rulerCanvas"></canvas>
+          <canvas id="waveCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Scrollable Tracks Sidebar + Event Grid -->
+      <div class="tracks-body">
+        <div class="track-sidebar" id="trackSidebar">
+          <div class="track-sidebar-inner" id="trackSidebarInner"></div>
+        </div>
+        <div class="grid-wrap" id="gridWrap">
+          <canvas id="gridCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Horizontal Scrollbar -->
+      <div class="h-scrollbar">
+        <div class="h-scroll-corner"></div>
+        <div class="h-scroll-track" id="hScrollTrack">
+          <div class="h-scroll-thumb" id="hScrollThumb"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Inspector Panel -->
+    <div class="inspector" id="inspector">
+      <div class="insp-tabs">
+        <div class="insp-tab active" data-tab="props">事件属性</div>
+        <div class="insp-tab" data-tab="list">事件列表 (<span id="tabEvCount">0</span>)</div>
+        <div class="insp-tab" data-tab="track">当前轨道</div>
+      </div>
+      <div class="insp-body" id="inspBodyProps">
+        <div id="noSelBox" class="card" style="color:var(--text-dim);line-height:1.6">
+          <div class="card-title">未选中事件</div>
+          <div>• 左键点击网格空白处直接绘制标签块</div>
+          <div>• 左键拖拽事件移动，拖拽左右边缘改时长</div>
+          <div>• 右键点击或按住扫过快速删除</div>
+          <div>• 双击事件直接就地修改 Label</div>
+          <div>• Ctrl + 左键拖拽可框选多个事件</div>
+        </div>
+
+        <div id="evPropsBox" class="card" style="display:none">
+          <div class="card-title">
+            <span id="propHeader">事件属性</span>
+            <button class="trk-btn" id="btnDelSelected" style="color:var(--danger);border-color:var(--danger)" title="删除选中 (Del)">删除</button>
+          </div>
+          <div class="form-row">
+            <label>Label 标签名称</label>
+            <input type="text" class="form-ctrl" id="propLabel" placeholder="输入事件标签..." />
+          </div>
+          <div class="form-row">
+            <label>所属分轨 (Track)</label>
+            <select class="form-ctrl" id="propTrack"></select>
+          </div>
+          <div class="form-row-2" id="propTimeRow">
+            <div class="form-row">
+              <label>开始时间 (s)</label>
+              <input type="number" class="form-ctrl mono" id="propStart" step="0.01" min="0" />
+            </div>
+            <div class="form-row">
+              <label>结束时间 (s)</label>
+              <input type="number" class="form-ctrl mono" id="propEnd" step="0.01" min="0" />
+            </div>
+          </div>
+          <div class="form-row" id="propDurRow">
+            <label>持续时长 (s): <span id="propDurVal" style="color:var(--accent);font-family:var(--mono)">0.250</span></label>
+          </div>
+          <div class="form-row">
+            <label>置信度 / 力度 (Intensity): <span id="propConfVal" style="color:var(--mint);font-family:var(--mono)">100%</span></label>
+            <input type="range" id="propConf" min="0" max="1" step="0.01" value="1" style="accent-color:var(--mint)" />
+          </div>
+          <div class="form-row">
+            <label>备注 / 扩展属性 (Note)</label>
+            <textarea class="form-ctrl" id="propNote" rows="2" placeholder="可选备注，如技巧、演奏法、元数据..."></textarea>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:2px">
+            <button class="btn" id="btnQuantizeSel" style="flex:1;justify-content:center" title="将选中事件起始对齐网格 (Ctrl+Q)">🧲 对齐网格</button>
+            <button class="btn" id="btnDupSel" style="flex:1;justify-content:center" title="紧接其后复制 (Ctrl+B)">📑 顺延复制</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">快速操作</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <button class="btn" id="btnClearLoop" style="justify-content:center">清除循环区</button>
+            <button class="btn" id="btnClearEvents" style="justify-content:center;color:var(--danger)">清空所有事件</button>
+          </div>
+          <div style="font-size:10px;color:var(--text-muted);line-height:1.5">
+            提示: 工程会自动暂存到浏览器本地 (localStorage)，刷新页面不会丢失标注数据。
+          </div>
+        </div>
+      </div>
+
+      <div class="insp-body" id="inspBodyList" style="display:none">
+        <input type="text" class="form-ctrl" id="inpSearchEvents" placeholder="搜索标签 / 轨道 / 备注..." />
+        <div id="eventListContainer" style="display:flex;flex-direction:column;gap:4px"></div>
+      </div>
+
+      <div class="insp-body" id="inspBodyTrack" style="display:none">
+        <div class="card" id="trackPropCard">
+          <div class="card-title">轨道设置</div>
+          <div class="form-row">
+            <label>轨道名称</label>
+            <input type="text" class="form-ctrl" id="trkPropName" />
+          </div>
+          <div class="form-row">
+            <label>默认标签 (新建事件自动填充)</label>
+            <input type="text" class="form-ctrl" id="trkPropDefLabel" />
+          </div>
+          <div class="form-row-2">
+            <div class="form-row">
+              <label>轨道颜色</label>
+              <input type="color" class="form-ctrl" id="trkPropColor" style="height:30px;padding:2px" />
+            </div>
+            <div class="form-row">
+              <label>提示音音高 (Hz)</label>
+              <input type="number" class="form-ctrl mono" id="trkPropPitch" min="100" max="2000" step="10" />
+            </div>
+          </div>
+          <div class="form-row">
+            <label>分轨独立音频 (Stem, 可选)</label>
+            <div style="display:flex;gap:6px">
+              <button class="btn" id="btnLoadTrackStem" style="flex:1;justify-content:center">🎵 加载分轨音频</button>
+              <button class="btn" id="btnClearTrackStem" style="color:var(--danger)">移除</button>
+            </div>
+            <div id="trkStemName" style="font-size:10px;color:var(--text-muted);margin-top:2px">未加载分轨音频</div>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:4px">
+            <button class="btn" id="btnMoveTrackUp" style="flex:1;justify-content:center">↑ 上移</button>
+            <button class="btn" id="btnMoveTrackDown" style="flex:1;justify-content:center">↓ 下移</button>
+            <button class="btn" id="btnDelTrack" style="color:var(--danger)">删除轨</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM STATUS BAR (FL Studio Hint Bar) -->
+  <div class="statusbar">
+    <div class="hint-text" id="hintBar">左键: 绘制/移动事件 | 拖拽左右边缘: 调整时长 | 右键/扫过: 删除 | Alt: 临时关闭吸附 | 双击: 改标签</div>
+    <div class="status-right">
+      <span id="stCursor">光标: 00:00.000</span>
+      <span id="stSel">选中: 0</span>
+      <span id="stTotal">事件: 0</span>
+      <span id="stSave" style="color:var(--mint)">● 已自动保存</span>
+    </div>
+  </div>
+</div>
+
+<!-- Inline Label Editor -->
+<input type="text" id="inlineEditor" />
+
+<!-- Drag & Drop Overlay -->
+<div id="dropOverlay"><div class="drop-msg">松开鼠标加载音频 (MP3/WAV/FLAC) 或标注文件 (JSON/CSV/TXT)</div></div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Export Modal -->
+<div class="modal-backdrop" id="exportModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <span>导出标注数据 (Export Labels)</span>
+      <button class="btn icon-only" id="btnCloseExport">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn active" data-fmt="json">JSON (完整工程)</button>
+        <button class="btn" data-fmt="csv">CSV (表格/Pandas)</button>
+        <button class="btn" data-fmt="tsv">Audacity / MIR TXT (TSV)</button>
+      </div>
+      <div style="font-size:11px;color:var(--text-dim)" id="exportDesc">
+        完整保留所有分轨配置、BPM、偏移量、事件起止时间、标签、置信度与备注，支持无损重新导入。
+      </div>
+      <div class="preview-code" id="exportPreview"></div>
+    </div>
+    <div class="modal-ftr">
+      <button class="btn" id="btnCopyExport">📋 复制内容</button>
+      <button class="btn primary" id="btnDownloadExport">⬇ 下载文件</button>
+    </div>
+  </div>
+</div>
+
+<!-- Help Modal -->
+<div class="modal-backdrop" id="helpModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <span>FL-Label 操作指南与快捷键</span>
+      <button class="btn icon-only" id="btnCloseHelp">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="shortcut-grid">
+        <div class="sc-row"><span>创建 / 移动事件</span><span class="kbd">左键点击 / 拖拽</span></div>
+        <div class="sc-row"><span>删除 / 扫除事件</span><span class="kbd">右键点击 / 拖拽</span></div>
+        <div class="sc-row"><span>调整事件起止时长</span><span class="kbd">拖拽左右边缘</span></div>
+        <div class="sc-row"><span>就地编辑 Label</span><span class="kbd">双击 / F2 / Enter</span></div>
+        <div class="sc-row"><span>临时关闭网格吸附</span><span class="kbd">按住 Alt</span></div>
+        <div class="sc-row"><span>框选多个事件</span><span class="kbd">Ctrl + 左键拖拽</span></div>
+        <div class="sc-row"><span>拖拽复制事件</span><span class="kbd">Shift + 拖拽</span></div>
+        <div class="sc-row"><span>顺延复制 (FL经典)</span><span class="kbd">Ctrl + B / D</span></div>
+        <div class="sc-row"><span>设定循环播放区</span><span class="kbd">时间标尺右键拖拽</span></div>
+        <div class="sc-row"><span>横向缩放 (以光标为中心)</span><span class="kbd">Ctrl + 滚轮</span></div>
+        <div class="sc-row"><span>纵向缩放 (调整轨高)</span><span class="kbd">Alt + 滚轮</span></div>
+        <div class="sc-row"><span>平移画布</span><span class="kbd">中键拖拽 / Shift+滚轮</span></div>
+        <div class="sc-row"><span>播放 / 暂停</span><span class="kbd">Space</span></div>
+        <div class="sc-row"><span>镜头拉回当前播放头</span><span class="kbd">F</span></div>
+        <div class="sc-row"><span>工具切换 (画/刷/选/切)</span><span class="kbd">P / B / E / C</span></div>
+        <div class="sc-row"><span>对齐网格 (Quantize)</span><span class="kbd">Ctrl + Q</span></div>
+        <div class="sc-row"><span>微调选中事件位置/轨道</span><span class="kbd">方向键 (Alt微调)</span></div>
+        <div class="sc-row"><span>撤销 / 重做</span><span class="kbd">Ctrl+Z / Ctrl+Y</span></div>
+        <div class="sc-row"><span>键盘实时打点 (开启后)</span><span class="kbd">数字键 1 ~ 9</span></div>
+      </div>
+    </div>
+    <div class="modal-ftr">
+      <button class="btn primary" id="btnOkHelp">知道了</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================================
+   * 1. STATE & CONSTANTS
+   * ========================================================================== */
+  const TRACK_PALETTE = [
+    '#ff6b6b', '#ff9f43', '#feca57', '#1dd1a1',
+    '#48dbfb', '#54a0ff', '#a29bfe', '#ff9ff3',
+    '#00d2d3', '#c8d6e5'
+  ];
+  const CUE_PITCHES = [165, 220, 330, 440, 523, 659, 784, 880, 1046, 1175];
+  const PRESET_LABELS = ['onset', 'hit', 'accent', 'fill', 'vocal', 'chord', 'solo', 'transition'];
+  const STORAGE_KEY = 'fl_label_autosave_v1';
+
+  let idSeq = 1;
+  const uid = (prefix = 'id') => `${prefix}_${Date.now().toString(36)}_${idSeq++}`;
+
+  const state = {
+    audioName: '',
+    duration: 32, // seconds (updates when audio loaded)
+    bpm: 120,
+    offset: 0, // seconds
+    snap: 'step',
+    tool: 'draw', // draw | brush | select | slice
+    activeLabel: '',
+    lastDuration: 0.25, // FL Studio style: remember last painted/resized length
+
+    // Viewport
+    pxPerSec: 140,
+    trackHeight: 56,
+    scrollX: 0, // in seconds
+    scrollY: 0, // in pixels
+    showWaveBg: false,
+    followPlayhead: false,
+
+    // Playback
+    isPlaying: false,
+    playhead: 0, // seconds
+    playbackRate: 1.0,
+    musicVol: 0.9,
+    musicMuted: false,
+    cueVol: 0.9,
+    loopEnabled: false,
+    loopStart: 0,
+    loopEnd: 0,
+    metronome: false,
+    cueSound: true,
+    tapRec: false,
+
+    // Data
+    tracks: [
+      { id: 't1', name: 'Kick (底鼓)', color: '#ff6b6b', defaultLabel: 'kick', pitch: 150, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't2', name: 'Snare (军鼓)', color: '#ff9f43', defaultLabel: 'snare', pitch: 290, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't3', name: 'Hi-Hat (踩镲)', color: '#feca57', defaultLabel: 'hihat', pitch: 740, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't4', name: 'Bass (贝斯)', color: '#1dd1a1', defaultLabel: 'bass', pitch: 220, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't5', name: 'Melody (旋律)', color: '#48dbfb', defaultLabel: 'melody', pitch: 523, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't6', name: 'Vocal / FX', color: '#a29bfe', defaultLabel: 'vocal', pitch: 659, muted: false, solo: false, cue: true, locked: false, stemName: '' }
+    ],
+    events: [],
+    selectedIds: new Set(),
+    selectedTrackId: 't1',
+    clipboard: [],
+
+    // Undo/Redo
+    undoStack: [],
+    redoStack: [],
+
+    // UI transient
+    hoverEventId: null,
+    hoverEdge: null, // 'left' | 'right' | 'body'
+    cursorTime: 0,
+    cursorTrackIdx: -1,
+    activeFlash: new Map(), // eventId -> timestamp when triggered during play
+    exportFormat: 'json'
+  };
+
+  // Audio buffers kept outside serializable state
+  let audioCtx = null;
+  let masterBuffer = null;
+  let masterPeaks = null; // cached peak array for fast draw
+  const stemBuffers = new Map(); // trackId -> AudioBuffer
+
+  // Active playback nodes
+  let activeSources = [];
+  let playStartCtxTime = 0;
+  let playStartOffset = 0;
+  let schedulerTimer = null;
+  let lastScheduledTime = 0;
+  let lastMetroBeatIdx = -1;
+  let pendingStemTrackId = null;
+
+  // Tap-to-label held keys
+  const tapHeldEvents = new Map(); // trackIndex -> eventId
+
+  /* ============================================================================
+   * 2. DOM REFERENCES
+   * ========================================================================== */
+  const $ = id => document.getElementById(id);
+  const rulerCanvas = $('rulerCanvas');
+  const waveCanvas = $('waveCanvas');
+  const gridCanvas = $('gridCanvas');
+  const gridWrap = $('gridWrap');
+  const trackSidebar = $('trackSidebar');
+  const trackSidebarInner = $('trackSidebarInner');
+  const inlineEditor = $('inlineEditor');
+  const hintBar = $('hintBar');
+
+  /* ============================================================================
+   * 3. UTILITIES (Time, Grid, Formatting, Audio Context)
+   * ========================================================================== */
+  function ensureAudioCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function showToast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._tm);
+    t._tm = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  function setHint(msg) {
+    hintBar.textContent = msg;
+  }
+
+  function formatTime(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    const ms = Math.floor((sec % 1) * 1000);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
+  }
+
+  function formatBarBeat(sec) {
+    const beatDur = 60 / state.bpm;
+    const rel = Math.max(0, sec - state.offset);
+    const totalBeats = rel / beatDur;
+    const bar = Math.floor(totalBeats / 4) + 1;
+    const beat = (totalBeats % 4) + 1;
+    return `Bar ${bar} : ${beat.toFixed(2)}`;
+  }
+
+  function getSnapInterval() {
+    const beat = 60 / state.bpm;
+    switch (state.snap) {
+      case 'none': return 0;
+      case 'bar': return beat * 4;
+      case 'beat': return beat;
+      case 'half': return beat / 2;
+      case 'step': return beat / 4;
+      case 'step32': return beat / 8;
+      case 'triplet': return beat / 3;
+      case '0.1': return 0.1;
+      case '0.05': return 0.05;
+      default: return beat / 4;
+    }
+  }
+
+  function snapTime(sec, bypass = false) {
+    if (bypass || state.snap === 'none') return Math.max(0, sec);
+    const step = getSnapInterval();
+    if (!step) return Math.max(0, sec);
+    const isMusical = !['0.1', '0.05'].includes(state.snap);
+    const origin = isMusical ? state.offset : 0;
+    const snapped = Math.round((sec - origin) / step) * step + origin;
+    return Math.max(0, snapped);
+  }
+
+  function getDefaultNewDuration() {
+    const step = getSnapInterval();
+    if (state.lastDuration >= 0.03) return state.lastDuration;
+    return step > 0 ? step : 0.25;
+  }
+
+  function timeToX(sec) {
+    return (sec - state.scrollX) * state.pxPerSec;
+  }
+  function xToTime(x) {
+    return x / state.pxPerSec + state.scrollX;
+  }
+  function trackIdxToY(idx) {
+    return idx * state.trackHeight - state.scrollY;
+  }
+  function yToTrackIdx(y) {
+    return Math.floor((y + state.scrollY) / state.trackHeight);
+  }
+
+  function getTimelineMaxDuration() {
+    let maxT = Math.max(state.duration, 16);
+    for (const ev of state.events) {
+      if (ev.end + 4 > maxT) maxT = ev.end + 4;
+    }
+    return maxT;
+  }
+
+  function clampScroll() {
+    const w = gridCanvas.clientWidth || 800;
+    const h = gridCanvas.clientHeight || 400;
+    const maxScrollX = Math.max(0, getTimelineMaxDuration() - (w / state.pxPerSec) * 0.5);
+    state.scrollX = Math.max(0, Math.min(state.scrollX, maxScrollX));
+    const totalTrackH = state.tracks.length * state.trackHeight + 60;
+    const maxScrollY = Math.max(0, totalTrackH - h);
+    state.scrollY = Math.max(0, Math.min(state.scrollY, maxScrollY));
+  }
+
+  function getTrackById(id) {
+    return state.tracks.find(t => t.id === id);
+  }
+  function getTrackIdxById(id) {
+    return state.tracks.findIndex(t => t.id === id);
+  }
+
+  /* ============================================================================
+   * 4. UNDO / REDO & AUTO-SAVE
+   * ========================================================================== */
+  function snapshotData() {
+    return JSON.stringify({
+      tracks: state.tracks,
+      events: state.events,
+      bpm: state.bpm,
+      offset: state.offset
+    });
+  }
+
+  function pushUndo() {
+    state.undoStack.push(snapshotData());
+    if (state.undoStack.length > 80) state.undoStack.shift();
+    state.redoStack.length = 0;
+    updateUndoButtons();
+    scheduleAutoSave();
+  }
+
+  function restoreSnapshot(jsonStr) {
+    const snap = JSON.parse(jsonStr);
+    state.tracks = snap.tracks;
+    state.events = snap.events;
+    state.bpm = snap.bpm;
+    state.offset = snap.offset;
+    $('inpBpm').value = state.bpm;
+    $('inpOffset').value = Math.round(state.offset * 1000);
+    // Prune dead selections
+    const validIds = new Set(state.events.map(e => e.id));
+    for (const id of Array.from(state.selectedIds)) {
+      if (!validIds.has(id)) state.selectedIds.delete(id);
+    }
+    if (!getTrackById(state.selectedTrackId) && state.tracks.length) {
+      state.selectedTrackId = state.tracks[0].id;
+    }
+    renderSidebar();
+    syncInspector();
+    renderAll();
+    updateUndoButtons();
+    scheduleAutoSave();
+  }
+
+  function undo() {
+    if (!state.undoStack.length) return;
+    state.redoStack.push(snapshotData());
+    const prev = state.undoStack.pop();
+    restoreSnapshot(prev);
+    showToast('已撤销');
+  }
+
+  function redo() {
+    if (!state.redoStack.length) return;
+    state.undoStack.push(snapshotData());
+    const next = state.redoStack.pop();
+    restoreSnapshot(next);
+    showToast('已重做');
+  }
+
+  function updateUndoButtons() {
+    $('btnUndo').disabled = state.undoStack.length === 0;
+    $('btnRedo').disabled = state.redoStack.length === 0;
+  }
+
+  let autoSaveTimer = null;
+  function scheduleAutoSave() {
+    $('stSave').textContent = '● 保存中...';
+    $('stSave').style.color = '#ff9f43';
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(() => {
+      try {
+        const payload = {
+          format: 'fl-label-v1',
+          audioName: state.audioName,
+          duration: state.duration,
+          bpm: state.bpm,
+          offset: state.offset,
+          tracks: state.tracks,
+          events: state.events
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        $('stSave').textContent = '● 已自动保存';
+        $('stSave').style.color = 'var(--mint)';
+      } catch (e) {
+        $('stSave').textContent = '● 存储已满';
+        $('stSave').style.color = 'var(--danger)';
+      }
+    }, 350);
+  }
+
+  function loadAutoSave() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      if (data && Array.isArray(data.tracks) && data.tracks.length) {
+        state.tracks = data.tracks;
+        state.events = data.events || [];
+        state.bpm = data.bpm || 120;
+        state.offset = data.offset || 0;
+        if (data.duration) state.duration = data.duration;
+        state.selectedTrackId = state.tracks[0].id;
+        $('inpBpm').value = state.bpm;
+        $('inpOffset').value = Math.round(state.offset * 1000);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /* ============================================================================
+   * 5. AUDIO ENGINE (Master + Stems + Cue Synth + Metronome + Demo Generator)
+   * ========================================================================== */
+  function buildPeaks(audioBuffer, buckets = 6000) {
+    const ch0 = audioBuffer.getChannelData(0);
+    const ch1 = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : ch0;
+    const len = ch0.length;
+    const step = Math.max(1, Math.floor(len / buckets));
+    const count = Math.ceil(len / step);
+    const minArr = new Float32Array(count);
+    const maxArr = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      let mn = 1, mx = -1;
+      const start = i * step;
+      const end = Math.min(len, start + step);
+      for (let j = start; j < end; j += Math.max(1, Math.floor(step / 64))) {
+        const v = (ch0[j] + ch1[j]) * 0.5;
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+      }
+      minArr[i] = mn;
+      maxArr[i] = mx;
+    }
+    return { min: minArr, max: maxArr, count, duration: audioBuffer.duration };
+  }
+
+  async function loadMasterAudioFile(file) {
+    try {
+      const ctx = ensureAudioCtx();
+      showToast(`正在解码音频: ${file.name} ...`);
+      const arrBuf = await file.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrBuf);
+      masterBuffer = decoded;
+      masterPeaks = buildPeaks(decoded, Math.min(16000, Math.max(4000, Math.floor(decoded.duration * 200))));
+      state.audioName = file.name;
+      state.duration = decoded.duration;
+      $('audioBadge').textContent = `🎵 ${file.name} (${formatTime(decoded.duration)})`;
+      $('audioBadge').classList.add('loaded');
+      stopPlayback(false);
+      fitToAudio();
+      showToast(`已加载音频: ${file.name}`);
+      scheduleAutoSave();
+    } catch (err) {
+      console.error(err);
+      showToast('音频解码失败，请确认文件格式有效');
+    }
+  }
+
+  async function loadStemAudioFile(trackId, file) {
+    try {
+      const ctx = ensureAudioCtx();
+      const arrBuf = await file.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrBuf);
+      stemBuffers.set(trackId, { buffer: decoded, peaks: buildPeaks(decoded, 4000) });
+      const trk = getTrackById(trackId);
+      if (trk) trk.stemName = file.name;
+      if (decoded.duration > state.duration) state.duration = decoded.duration;
+      renderSidebar();
+      syncInspector();
+      renderAll();
+      showToast(`已加载分轨音频: ${file.name}`);
+    } catch (err) {
+      console.error(err);
+      showToast('分轨音频解码失败');
+    }
+  }
+
+  function getEffectiveMusicVol() {
+    return state.musicMuted ? 0 : state.musicVol;
+  }
+
+  function triggerCueBeep(whenCtxTime, pitch = 440, vol = 0.14) {
+    if (!audioCtx || state.cueVol <= 0) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(pitch, whenCtxTime);
+    osc.frequency.exponentialRampToValueAtTime(pitch * 0.65, whenCtxTime + 0.065);
+    gain.gain.setValueAtTime(0.0001, whenCtxTime);
+    gain.gain.linearRampToValueAtTime(Math.max(0.0002, vol * state.cueVol), whenCtxTime + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, whenCtxTime + 0.075);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(whenCtxTime);
+    osc.stop(whenCtxTime + 0.08);
+  }
+
+  function triggerMetroClick(whenCtxTime, accent = false) {
+    if (!audioCtx || state.cueVol <= 0) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(accent ? 1200 : 840, whenCtxTime);
+    gain.gain.setValueAtTime(0.0001, whenCtxTime);
+    gain.gain.linearRampToValueAtTime(Math.max(0.0002, (accent ? 0.22 : 0.12) * state.cueVol), whenCtxTime + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, whenCtxTime + 0.035);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(whenCtxTime);
+    osc.stop(whenCtxTime + 0.04);
+  }
+
+  function stopAudioNodes() {
+    for (const item of activeSources) {
+      try { item.src.stop(); } catch (_) {}
+      try { item.src.disconnect(); } catch (_) {}
+    }
+    activeSources = [];
+    if (schedulerTimer) { clearInterval(schedulerTimer); schedulerTimer = null; }
+  }
+
+  function getCurrentPlayhead() {
+    if (!state.isPlaying || !audioCtx) return state.playhead;
+    const elapsed = Math.max(0, audioCtx.currentTime - playStartCtxTime) * state.playbackRate;
+    return playStartOffset + elapsed;
+  }
+
+  function setPlaybackRate(newRate) {
+    if (!isFinite(newRate) || newRate <= 0) return;
+    if (state.isPlaying && audioCtx) {
+      const now = audioCtx.currentTime;
+      const curPos = getCurrentPlayhead();
+      // Anchor at current audio clock BEFORE switching rate so timestamp never jumps
+      playStartOffset = Math.max(0, curPos);
+      playStartCtxTime = Math.max(now, playStartCtxTime);
+      state.playbackRate = newRate;
+      state.playhead = playStartOffset;
+      lastScheduledTime = Math.max(lastScheduledTime, playStartOffset);
+      for (const item of activeSources) {
+        try {
+          item.src.playbackRate.setValueAtTime(newRate, playStartCtxTime);
+        } catch (_) {
+          item.src.playbackRate.value = newRate;
+        }
+      }
+      renderAll();
+    } else {
+      state.playbackRate = newRate;
+    }
+  }
+
+  function hasAnySolo() {
+    return state.tracks.some(t => t.solo);
+  }
+  function isTrackAudible(trk) {
+    if (!trk) return false;
+    if (hasAnySolo()) return !!trk.solo;
+    return !trk.muted;
+  }
+
+  function startPlayback(fromSec = null) {
+    const ctx = ensureAudioCtx();
+    stopAudioNodes();
+
+    let startAt = fromSec !== null ? fromSec : state.playhead;
+    if (state.loopEnabled && state.loopEnd > state.loopStart) {
+      if (startAt < state.loopStart || startAt >= state.loopEnd) startAt = state.loopStart;
+    }
+    if (startAt >= getTimelineMaxDuration()) startAt = 0;
+
+    playStartOffset = Math.max(0, startAt);
+    playStartCtxTime = ctx.currentTime + 0.015;
+    state.isPlaying = true;
+    lastScheduledTime = playStartOffset - 0.001;
+    lastMetroBeatIdx = Math.floor((playStartOffset - state.offset) / (60 / state.bpm));
+
+    // Master buffer
+    if (masterBuffer && playStartOffset < masterBuffer.duration) {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = masterBuffer;
+      src.playbackRate.value = state.playbackRate;
+      gain.gain.value = getEffectiveMusicVol();
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(playStartCtxTime, playStartOffset);
+      activeSources.push({ src, gain, kind: 'master' });
+    }
+
+    // Per-track stem buffers
+    for (const trk of state.tracks) {
+      const stem = stemBuffers.get(trk.id);
+      if (stem && playStartOffset < stem.buffer.duration) {
+        const src = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        src.buffer = stem.buffer;
+        src.playbackRate.value = state.playbackRate;
+        gain.gain.value = isTrackAudible(trk) ? getEffectiveMusicVol() : 0;
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(playStartCtxTime, playStartOffset);
+        activeSources.push({ src, gain, kind: 'stem', trackId: trk.id });
+      }
+    }
+
+    $('btnPlay').textContent = '⏸';
+    $('btnPlay').classList.add('active-mint');
+
+    // Lookahead scheduler for cue sounds & metronome
+    schedulerTimer = setInterval(runAudioScheduler, 25);
+  }
+
+  function runAudioScheduler() {
+    if (!state.isPlaying || !audioCtx) return;
+    const nowSong = getCurrentPlayhead();
+    const lookAheadSong = nowSong + 0.08 * state.playbackRate;
+
+    // Loop check
+    if (state.loopEnabled && state.loopEnd > state.loopStart + 0.05 && nowSong >= state.loopEnd) {
+      startPlayback(state.loopStart);
+      return;
+    }
+    // End of track check
+    if (nowSong >= getTimelineMaxDuration()) {
+      stopPlayback(true);
+      return;
+    }
+
+    // Event cue sounds
+    if (state.cueSound) {
+      for (const ev of state.events) {
+        if (ev.start > lastScheduledTime && ev.start <= lookAheadSong) {
+          const trk = getTrackById(ev.trackId);
+          if (trk && trk.cue && isTrackAudible(trk)) {
+            const dtSong = ev.start - playStartOffset;
+            const whenCtx = playStartCtxTime + dtSong / state.playbackRate;
+            if (whenCtx >= audioCtx.currentTime - 0.01) {
+              triggerCueBeep(Math.max(audioCtx.currentTime, whenCtx), trk.pitch || 440, 0.13 * (ev.confidence ?? 1));
+              state.activeFlash.set(ev.id, performance.now());
+            }
+          }
+        }
+      }
+    } else {
+      // Still flash visual highlight on playhead crossing
+      for (const ev of state.events) {
+        if (ev.start > lastScheduledTime && ev.start <= nowSong) {
+          state.activeFlash.set(ev.id, performance.now());
+        }
+      }
+    }
+
+    // Metronome
+    if (state.metronome) {
+      const beatDur = 60 / state.bpm;
+      const curBeatIdx = Math.floor((lookAheadSong - state.offset) / beatDur);
+      while (lastMetroBeatIdx < curBeatIdx) {
+        lastMetroBeatIdx++;
+        const beatTime = state.offset + lastMetroBeatIdx * beatDur;
+        if (beatTime >= playStartOffset) {
+          const whenCtx = playStartCtxTime + (beatTime - playStartOffset) / state.playbackRate;
+          if (whenCtx >= audioCtx.currentTime - 0.01) {
+            triggerMetroClick(Math.max(audioCtx.currentTime, whenCtx), ((lastMetroBeatIdx % 4) + 4) % 4 === 0);
+          }
+        }
+      }
+    }
+
+    lastScheduledTime = lookAheadSong;
+  }
+
+  function pausePlayback() {
+    if (!state.isPlaying) return;
+    state.playhead = getCurrentPlayhead();
+    state.isPlaying = false;
+    stopAudioNodes();
+    $('btnPlay').textContent = '▶';
+    $('btnPlay').classList.remove('active-mint');
+    renderAll();
+  }
+
+  function stopPlayback(resetToZero = true) {
+    state.isPlaying = false;
+    stopAudioNodes();
+    if (resetToZero) {
+      state.playhead = state.loopEnabled && state.loopEnd > state.loopStart ? state.loopStart : 0;
+    }
+    $('btnPlay').textContent = '▶';
+    $('btnPlay').classList.remove('active-mint');
+    updateLCD();
+    renderAll();
+  }
+
+  function updateLiveGains() {
+    const mv = getEffectiveMusicVol();
+    for (const item of activeSources) {
+      if (item.kind === 'master') {
+        item.gain.gain.value = mv;
+      } else if (item.kind === 'stem') {
+        const trk = getTrackById(item.trackId);
+        item.gain.gain.value = isTrackAudible(trk) ? mv : 0;
+      }
+    }
+  }
+
+  /* Synthesize a crisp 8-second 120 BPM musical demo + matching multi-track labels */
+  async function loadDemoProject() {
+    stopPlayback(true);
+    showToast('正在合成 120 BPM 多轨示范音频与标注...');
+    const sr = 44100;
+    const bpm = 120;
+    const beat = 60 / bpm; // 0.5s
+    const dur = beat * 16; // 4 bars = 8.0s
+    const offline = new OfflineAudioContext(2, sr * dur, sr);
+
+    const kick = (t) => {
+      const osc = offline.createOscillator();
+      const g = offline.createGain();
+      osc.frequency.setValueAtTime(145, t);
+      osc.frequency.exponentialRampToValueAtTime(38, t + 0.14);
+      g.gain.setValueAtTime(0.85, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(g); g.connect(offline.destination);
+      osc.start(t); osc.stop(t + 0.25);
+    };
+    const snare = (t) => {
+      const buf = offline.createBuffer(1, sr * 0.16, sr);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.045));
+      const n = offline.createBufferSource(); n.buffer = buf;
+      const bp = offline.createBiquadFilter(); bp.type = 'highpass'; bp.frequency.value = 900;
+      const g = offline.createGain(); g.gain.setValueAtTime(0.42, t);
+      n.connect(bp); bp.connect(g); g.connect(offline.destination);
+      n.start(t);
+      const osc = offline.createOscillator(); const og = offline.createGain();
+      osc.frequency.setValueAtTime(210, t); osc.frequency.exponentialRampToValueAtTime(120, t + 0.08);
+      og.gain.setValueAtTime(0.35, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      osc.connect(og); og.connect(offline.destination);
+      osc.start(t); osc.stop(t + 0.11);
+    };
+    const hihat = (t, open = false) => {
+      const len = open ? 0.18 : 0.05;
+      const buf = offline.createBuffer(1, sr * len, sr);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * (open ? 0.06 : 0.015)));
+      const n = offline.createBufferSource(); n.buffer = buf;
+      const hp = offline.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6500;
+      const g = offline.createGain(); g.gain.setValueAtTime(open ? 0.22 : 0.16, t);
+      n.connect(hp); hp.connect(g); g.connect(offline.destination);
+      n.start(t);
+    };
+    const bass = (t, freq, len) => {
+      const osc = offline.createOscillator();
+      const lp = offline.createBiquadFilter();
+      const g = offline.createGain();
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(freq, t);
+      lp.type = 'lowpass'; lp.frequency.setValueAtTime(420, t); lp.frequency.exponentialRampToValueAtTime(140, t + len);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.32, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      osc.connect(lp); lp.connect(g); g.connect(offline.destination);
+      osc.start(t); osc.stop(t + len + 0.02);
+    };
+    const lead = (t, freq, len) => {
+      const osc = offline.createOscillator();
+      const g = offline.createGain();
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.24, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      osc.connect(g); g.connect(offline.destination);
+      osc.start(t); osc.stop(t + len + 0.02);
+    };
+
+    const demoEvents = [];
+    // 4 bars
+    for (let bar = 0; bar < 4; bar++) {
+      const b0 = bar * 4 * beat;
+      // Kick on 1, 2.5, 3
+      [0, 1.5, 2].forEach((b, idx) => {
+        const t = b0 + b * beat;
+        kick(t);
+        demoEvents.push({ id: uid('ev'), trackId: 't1', start: t, end: t + 0.2, label: idx === 0 ? 'kick_downbeat' : 'kick', confidence: 1.0, note: '' });
+      });
+      // Snare on 2, 4
+      [1, 3].forEach(b => {
+        const t = b0 + b * beat;
+        snare(t);
+        demoEvents.push({ id: uid('ev'), trackId: 't2', start: t, end: t + 0.22, label: 'snare', confidence: 1.0, note: '' });
+      });
+      // Hi-hat 8th notes
+      for (let s = 0; s < 8; s++) {
+        const t = b0 + s * (beat / 2);
+        const open = (s === 7);
+        hihat(t, open);
+        demoEvents.push({ id: uid('ev'), trackId: 't3', start: t, end: t + (open ? 0.22 : 0.12), label: open ? 'hh_open' : 'hh_closed', confidence: 0.95, note: '' });
+      }
+      // Bass
+      const bassFreqs = [65.41, 65.41, 73.42, 82.41]; // C2, C2, D2, E2
+      const bassNames = ['C2', 'C2', 'D2', 'E2'];
+      bass(b0, bassFreqs[bar], beat * 1.4);
+      demoEvents.push({ id: uid('ev'), trackId: 't4', start: b0, end: b0 + beat * 1.4, label: `bass_${bassNames[bar]}`, confidence: 1.0, note: '' });
+      bass(b0 + beat * 2, bassFreqs[bar] * 1.5, beat * 1.2);
+      demoEvents.push({ id: uid('ev'), trackId: 't4', start: b0 + beat * 2, end: b0 + beat * 3.2, label: `bass_5th`, confidence: 0.9, note: '' });
+    }
+    // Melody phrases
+    const mel = [
+      [0.5, 523.25, 0.35, 'C5'], [1.0, 659.25, 0.35, 'E5'], [1.5, 783.99, 0.45, 'G5'],
+      [2.5, 659.25, 0.35, 'E5'], [3.0, 587.33, 0.65, 'D5'],
+      [4.5, 523.25, 0.35, 'C5'], [5.0, 659.25, 0.35, 'E5'], [5.5, 880.00, 0.45, 'A5'],
+      [6.5, 783.99, 0.55, 'G5'], [7.25, 659.25, 0.65, 'E5']
+    ];
+    for (const [t, f, d, name] of mel) {
+      lead(t, f, d);
+      demoEvents.push({ id: uid('ev'), trackId: 't5', start: t, end: t + d, label: `note_${name}`, confidence: 1.0, note: '' });
+    }
+    // Section labels on Track 6
+    demoEvents.push({ id: uid('ev'), trackId: 't6', start: 0, end: 4.0, label: 'Phrase_A', confidence: 1.0, note: '前两小节动机' });
+    demoEvents.push({ id: uid('ev'), trackId: 't6', start: 4.0, end: 8.0, label: 'Phrase_B', confidence: 1.0, note: '后两小节变奏' });
+
+    const rendered = await offline.startRendering();
+    masterBuffer = rendered;
+    masterPeaks = buildPeaks(rendered, 4000);
+
+    pushUndo();
+    state.tracks = [
+      { id: 't1', name: 'Kick (底鼓)', color: '#ff6b6b', defaultLabel: 'kick', pitch: 150, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't2', name: 'Snare (军鼓)', color: '#ff9f43', defaultLabel: 'snare', pitch: 290, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't3', name: 'Hi-Hat (踩镲)', color: '#feca57', defaultLabel: 'hh_closed', pitch: 740, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't4', name: 'Bass (贝斯)', color: '#1dd1a1', defaultLabel: 'bass', pitch: 220, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't5', name: 'Melody (旋律)', color: '#48dbfb', defaultLabel: 'melody', pitch: 523, muted: false, solo: false, cue: true, locked: false, stemName: '' },
+      { id: 't6', name: 'Section (段落)', color: '#a29bfe', defaultLabel: 'section', pitch: 659, muted: false, solo: false, cue: true, locked: false, stemName: '' }
+    ];
+    state.cueSound = false;
+    $('btnCue').classList.remove('active-mint');
+    state.events = demoEvents;
+    state.selectedIds.clear();
+    state.selectedTrackId = 't1';
+    state.audioName = 'Demo_120BPM_SynthLoop.wav';
+    state.duration = dur;
+    state.bpm = 120;
+    state.offset = 0;
+    state.loopEnabled = true;
+    state.loopStart = 0;
+    state.loopEnd = dur;
+    $('inpBpm').value = 120;
+    $('inpOffset').value = 0;
+    $('btnLoop').classList.add('active-danger');
+    $('audioBadge').textContent = `🎵 Demo_120BPM_SynthLoop.wav (00:08.000)`;
+    $('audioBadge').classList.add('loaded');
+    renderSidebar();
+    syncInspector();
+    fitToAudio();
+    scheduleAutoSave();
+    showToast('示例工程已加载！按 Space 播放预览');
+  }
+
+  /* ============================================================================
+   * 6. RENDERING (Ruler, Master Waveform, FL-Style Multi-Track Event Grid)
+   * ========================================================================== */
+  function resizeCanvasToDisplaySize(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: rect.width, h: rect.height };
+  }
+
+  function renderRuler() {
+    const { ctx, w, h } = resizeCanvasToDisplaySize(rulerCanvas);
+    ctx.fillStyle = '#1b2028';
+    ctx.fillRect(0, 0, w, h);
+
+    // Loop region bar on ruler (FL Studio iconic red top bar!)
+    if (state.loopEnd > state.loopStart + 0.01) {
+      const lx1 = timeToX(state.loopStart);
+      const lx2 = timeToX(state.loopEnd);
+      ctx.fillStyle = state.loopEnabled ? 'rgba(255, 107, 107, 0.34)' : 'rgba(255, 107, 107, 0.14)';
+      ctx.fillRect(lx1, 0, lx2 - lx1, h);
+      ctx.fillStyle = state.loopEnabled ? '#ff6b6b' : '#8a4646';
+      ctx.fillRect(lx1, 0, lx2 - lx1, 4);
+    }
+
+    const startSec = state.scrollX;
+    const endSec = xToTime(w);
+    const beatDur = 60 / state.bpm;
+    const barDur = beatDur * 4;
+
+    // Decide tick spacing based on pxPerSec
+    const barPx = barDur * state.pxPerSec;
+    let barStep = 1;
+    if (barPx < 42) barStep = 2;
+    if (barPx < 22) barStep = 4;
+    if (barPx < 10) barStep = 8;
+
+    const firstBar = Math.max(0, Math.floor((startSec - state.offset) / barDur));
+    const lastBar = Math.ceil((endSec - state.offset) / barDur) + 1;
+
+    ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+    ctx.textBaseline = 'top';
+
+    for (let b = firstBar; b <= lastBar; b++) {
+      const t = state.offset + b * barDur;
+      const x = Math.round(timeToX(t)) + 0.5;
+      if (b % barStep === 0) {
+        ctx.strokeStyle = '#5c687d';
+        ctx.beginPath(); ctx.moveTo(x, 6); ctx.lineTo(x, h); ctx.stroke();
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(`${b + 1}`, x + 4, 4);
+
+        if (barPx * barStep > 72) {
+          ctx.fillStyle = '#64748b';
+          ctx.fillText(`${t.toFixed(1)}s`, x + 4, 15);
+        }
+      }
+      // Beat sub-ticks
+      if (barPx >= 70) {
+        ctx.strokeStyle = '#384152';
+        for (let sub = 1; sub < 4; sub++) {
+          const sx = Math.round(timeToX(t + sub * beatDur)) + 0.5;
+          ctx.beginPath(); ctx.moveTo(sx, h - 8); ctx.lineTo(sx, h); ctx.stroke();
+        }
+      }
+    }
+
+    // Playhead triangle
+    const phX = timeToX(getCurrentPlayhead());
+    if (phX >= -10 && phX <= w + 10) {
+      ctx.fillStyle = '#ff9f43';
+      ctx.beginPath();
+      ctx.moveTo(phX - 6, 0);
+      ctx.lineTo(phX + 6, 0);
+      ctx.lineTo(phX, 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ff9f43';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(phX, 10); ctx.lineTo(phX, h); ctx.stroke();
+    }
+  }
+
+  function drawWaveformOnCtx(ctx, peaks, w, yTop, height, color = '#55efc4', alpha = 0.85) {
+    if (!peaks || peaks.count === 0) return;
+    const startSec = state.scrollX;
+    const endSec = xToTime(w);
+    const midY = yTop + height / 2;
+    const halfH = height * 0.45;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+
+    const pxStart = Math.max(0, Math.floor(timeToX(0)));
+    const pxEnd = Math.min(w, Math.ceil(timeToX(peaks.duration)));
+
+    for (let x = pxStart; x < pxEnd; x++) {
+      const t0 = xToTime(x);
+      const t1 = xToTime(x + 1);
+      let i0 = Math.floor((t0 / peaks.duration) * peaks.count);
+      let i1 = Math.ceil((t1 / peaks.duration) * peaks.count);
+      i0 = Math.max(0, Math.min(peaks.count - 1, i0));
+      i1 = Math.max(i0 + 1, Math.min(peaks.count, i1));
+
+      let mn = 1, mx = -1;
+      for (let i = i0; i < i1; i++) {
+        if (peaks.min[i] < mn) mn = peaks.min[i];
+        if (peaks.max[i] > mx) mx = peaks.max[i];
+      }
+      const y1 = midY - mx * halfH;
+      const y2 = midY - mn * halfH;
+      ctx.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+    }
+    ctx.restore();
+  }
+
+  function renderWaveform() {
+    const { ctx, w, h } = resizeCanvasToDisplaySize(waveCanvas);
+    ctx.fillStyle = '#13171d';
+    ctx.fillRect(0, 0, w, h);
+
+    // Center line
+    ctx.strokeStyle = '#232a35';
+    ctx.beginPath(); ctx.moveTo(0, h / 2 + 0.5); ctx.lineTo(w, h / 2 + 0.5); ctx.stroke();
+
+    // Loop tint
+    if (state.loopEnd > state.loopStart + 0.01) {
+      const lx1 = timeToX(state.loopStart);
+      const lx2 = timeToX(state.loopEnd);
+      ctx.fillStyle = state.loopEnabled ? 'rgba(255, 107, 107, 0.12)' : 'rgba(255, 107, 107, 0.05)';
+      ctx.fillRect(lx1, 0, lx2 - lx1, h);
+    }
+
+    if (masterPeaks) {
+      drawWaveformOnCtx(ctx, masterPeaks, w, 0, h, '#48dbfb', 0.85);
+    } else {
+      ctx.fillStyle = '#475569';
+      ctx.font = '12px "Inter", "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('拖拽音乐文件到此处，或点击左上角「加载音乐」 / 「示例工程」', w / 2, h / 2);
+      ctx.textAlign = 'left';
+    }
+
+    // Mini event markers along bottom of master waveform
+    for (const ev of state.events) {
+      const x1 = timeToX(ev.start);
+      const x2 = timeToX(ev.end);
+      if (x2 < 0 || x1 > w) continue;
+      const trk = getTrackById(ev.trackId);
+      ctx.fillStyle = trk ? trk.color : '#fff';
+      ctx.globalAlpha = 0.7;
+      ctx.fillRect(x1, h - 5, Math.max(2, x2 - x1), 4);
+    }
+    ctx.globalAlpha = 1;
+
+    // Playhead
+    const phX = timeToX(getCurrentPlayhead());
+    if (phX >= 0 && phX <= w) {
+      ctx.strokeStyle = '#ff9f43';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(phX, 0); ctx.lineTo(phX, h); ctx.stroke();
+    }
+  }
+
+  function renderGrid() {
+    const { ctx, w, h } = resizeCanvasToDisplaySize(gridCanvas);
+    ctx.fillStyle = '#1b2028';
+    ctx.fillRect(0, 0, w, h);
+
+    const startSec = state.scrollX;
+    const endSec = xToTime(w);
+    const beatDur = 60 / state.bpm;
+    const barDur = beatDur * 4;
+
+    // 1. Alternating Bar Background Shading (Iconic FL Studio look!)
+    const firstBar = Math.max(0, Math.floor((startSec - state.offset) / barDur));
+    const lastBar = Math.ceil((endSec - state.offset) / barDur) + 1;
+    for (let b = firstBar; b <= lastBar; b++) {
+      const bx1 = timeToX(state.offset + b * barDur);
+      const bx2 = timeToX(state.offset + (b + 1) * barDur);
+      ctx.fillStyle = (b % 2 === 0) ? '#1e232c' : '#222832';
+      ctx.fillRect(bx1, 0, bx2 - bx1, h);
+    }
+
+    // 2. Track Rows & Optional Stem/Master Waveforms
+    const trackMap = new Map();
+    state.tracks.forEach((trk, idx) => {
+      trackMap.set(trk.id, { trk, idx });
+      const y = trackIdxToY(idx);
+      if (y + state.trackHeight < 0 || y > h) return;
+
+      // Subtle row tint
+      if (trk.id === state.selectedTrackId) {
+        ctx.fillStyle = 'rgba(255, 159, 67, 0.045)';
+        ctx.fillRect(0, y, w, state.trackHeight);
+      } else if (idx % 2 === 1) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.015)';
+        ctx.fillRect(0, y, w, state.trackHeight);
+      }
+
+      // Per-track stem waveform or global background waveform overlay
+      const stem = stemBuffers.get(trk.id);
+      if (stem) {
+        drawWaveformOnCtx(ctx, stem.peaks, w, y + 2, state.trackHeight - 4, trk.color, 0.25);
+      } else if (state.showWaveBg && masterPeaks) {
+        drawWaveformOnCtx(ctx, masterPeaks, w, y + 4, state.trackHeight - 8, '#64748b', 0.16);
+      }
+
+      // Locked track subtle diagonal indicator
+      if (trk.locked) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+        ctx.fillRect(0, y, w, state.trackHeight);
+      }
+
+      // Row divider
+      ctx.strokeStyle = '#14181f';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, Math.round(y + state.trackHeight) + 0.5);
+      ctx.lineTo(w, Math.round(y + state.trackHeight) + 0.5);
+      ctx.stroke();
+    });
+
+    // 3. Vertical Grid Lines (Subdivision -> Beat -> Bar)
+    const stepDur = getSnapInterval();
+    if (stepDur > 0 && stepDur * state.pxPerSec >= 10) {
+      const isMusical = !['0.1', '0.05'].includes(state.snap);
+      const origin = isMusical ? state.offset : 0;
+      const s0 = Math.max(0, Math.floor((startSec - origin) / stepDur));
+      const s1 = Math.ceil((endSec - origin) / stepDur);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let s = s0; s <= s1; s++) {
+        const x = Math.round(timeToX(origin + s * stepDur)) + 0.5;
+        ctx.moveTo(x, 0); ctx.lineTo(x, h);
+      }
+      ctx.stroke();
+    }
+
+    // Beat lines
+    if (beatDur * state.pxPerSec >= 16) {
+      const bt0 = Math.max(0, Math.floor((startSec - state.offset) / beatDur));
+      const bt1 = Math.ceil((endSec - state.offset) / beatDur);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.beginPath();
+      for (let bt = bt0; bt <= bt1; bt++) {
+        const x = Math.round(timeToX(state.offset + bt * beatDur)) + 0.5;
+        ctx.moveTo(x, 0); ctx.lineTo(x, h);
+      }
+      ctx.stroke();
+    }
+
+    // Bar lines
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.beginPath();
+    for (let b = firstBar; b <= lastBar; b++) {
+      const x = Math.round(timeToX(state.offset + b * barDur)) + 0.5;
+      ctx.moveTo(x, 0); ctx.lineTo(x, h);
+    }
+    ctx.stroke();
+
+    // Audio End Marker
+    if (masterBuffer) {
+      const endX = timeToX(masterBuffer.duration);
+      if (endX >= 0 && endX <= w) {
+        ctx.strokeStyle = 'rgba(255, 107, 107, 0.45)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(endX, 0); ctx.lineTo(endX, h); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // Loop Region Shading on Grid
+    if (state.loopEnd > state.loopStart + 0.01 && state.loopEnabled) {
+      const lx1 = timeToX(state.loopStart);
+      const lx2 = timeToX(state.loopEnd);
+      ctx.fillStyle = 'rgba(255, 107, 107, 0.05)';
+      ctx.fillRect(lx1, 0, lx2 - lx1, h);
+    }
+
+    // 4. Ghost Preview in Draw/Brush mode
+    if ((state.tool === 'draw' || state.tool === 'brush') && !dragState && !state.hoverEventId &&
+        state.cursorTrackIdx >= 0 && state.cursorTrackIdx < state.tracks.length) {
+      const trk = state.tracks[state.cursorTrackIdx];
+      if (trk && !trk.locked) {
+        const gStart = snapTime(state.cursorTime, keysDown.Alt);
+        const gDur = getDefaultNewDuration();
+        const gx1 = timeToX(gStart);
+        const gx2 = timeToX(gStart + gDur);
+        const gy = trackIdxToY(state.cursorTrackIdx) + 5;
+        const gh = state.trackHeight - 10;
+        ctx.save();
+        ctx.globalAlpha = 0.24;
+        ctx.fillStyle = trk.color;
+        roundRect(ctx, gx1, gy, Math.max(8, gx2 - gx1), gh, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 5. Render Event Blocks (FL Studio Piano Roll Note -> Label Block!)
+    const nowPerf = performance.now();
+    const padY = Math.max(4, Math.floor(state.trackHeight * 0.1));
+
+    for (const ev of state.events) {
+      const info = trackMap.get(ev.trackId);
+      if (!info) continue;
+      const { trk, idx } = info;
+      const y = trackIdxToY(idx) + padY;
+      const bh = state.trackHeight - padY * 2;
+      if (y + bh < 0 || y > h) continue;
+
+      const x1 = timeToX(ev.start);
+      const x2 = timeToX(ev.end);
+      if (x2 < -4 || x1 > w + 4) continue;
+
+      const bw = Math.max(8, x2 - x1);
+      const isSel = state.selectedIds.has(ev.id);
+      const isHover = state.hoverEventId === ev.id;
+      const flashAt = state.activeFlash.get(ev.id);
+      const flashAmt = flashAt ? Math.max(0, 1 - (nowPerf - flashAt) / 260) : 0;
+      if (flashAt && flashAmt <= 0) state.activeFlash.delete(ev.id);
+
+      const baseColor = trk.color;
+      ctx.save();
+      if (trk.muted && !trk.solo) ctx.globalAlpha = 0.4;
+
+      // Main pill body
+      roundRect(ctx, x1, y, bw, bh, 4);
+      ctx.fillStyle = isSel ? mixHex(baseColor, '#ffffff', 0.22) : baseColor;
+      ctx.fill();
+
+      // Active playhead flash glow (FL Studio note light-up!)
+      if (flashAmt > 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${flashAmt * 0.55})`;
+        ctx.fill();
+      }
+
+      // FL Studio top glossy bevel + bottom shade
+      const grad = ctx.createLinearGradient(0, y, 0, y + bh);
+      grad.addColorStop(0, 'rgba(255,255,255,0.26)');
+      grad.addColorStop(0.35, 'rgba(255,255,255,0.03)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.28)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Left onset accent bar
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillRect(x1 + 1, y + 2, Math.min(3, bw - 2), bh - 4);
+
+      // Confidence / Velocity bottom bar (if < 1)
+      const conf = ev.confidence ?? 1;
+      if (conf < 0.99 && bw > 14) {
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(x1 + 3, y + bh - 4, bw - 6, 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x1 + 3, y + bh - 4, (bw - 6) * conf, 3);
+      }
+
+      // Border
+      ctx.lineWidth = isSel ? 2 : 1;
+      ctx.strokeStyle = isSel ? '#ffffff' : (isHover ? 'rgba(255,255,255,0.75)' : 'rgba(0,0,0,0.55)');
+      roundRect(ctx, x1 + 0.5, y + 0.5, bw - 1, bh - 1, 4);
+      ctx.stroke();
+
+      // Resize edge highlight on hover
+      if (isHover && (state.hoverEdge === 'left' || state.hoverEdge === 'right')) {
+        ctx.fillStyle = '#ffffff';
+        const ex = state.hoverEdge === 'left' ? x1 : x1 + bw - 3;
+        ctx.fillRect(ex, y + 3, 3, bh - 6);
+      }
+
+      // Label text inside block
+      if (bw >= 18) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x1 + 5, y, bw - 8, bh);
+        ctx.clip();
+
+        ctx.font = `700 ${Math.min(13, Math.max(10, Math.floor(bh * 0.36)))}px "Inter", "Segoe UI", "Microsoft YaHei", sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#11161d';
+        const labelTxt = ev.label || trk.defaultLabel || 'event';
+        ctx.fillText(labelTxt, x1 + 7, y + bh / 2 + (ev.note && bh > 36 ? -5 : 0.5));
+
+        // Optional note subtitle if block is tall & wide
+        if (ev.note && bh > 36 && bw > 60) {
+          ctx.font = '10px "Inter", "Segoe UI", "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = 'rgba(17, 22, 29, 0.72)';
+          ctx.fillText(ev.note, x1 + 7, y + bh / 2 + 10);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // 6. Marquee Selection Box
+    if (dragState && dragState.type === 'marquee') {
+      const mx = Math.min(dragState.startX, dragState.curX);
+      const my = Math.min(dragState.startY, dragState.curY);
+      const mw = Math.abs(dragState.curX - dragState.startX);
+      const mh = Math.abs(dragState.curY - dragState.startY);
+      ctx.fillStyle = 'rgba(84, 160, 255, 0.16)';
+      ctx.strokeStyle = '#54a0ff';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(mx, my, mw, mh);
+      ctx.strokeRect(mx + 0.5, my + 0.5, mw, mh);
+    }
+
+    // 7. Slice Line Preview (FL Studio Slice Tool!)
+    if (dragState && dragState.type === 'slice') {
+      ctx.strokeStyle = '#ff6b6b';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      ctx.moveTo(dragState.startX, dragState.startY);
+      ctx.lineTo(dragState.curX, dragState.curY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 8. Playhead Line
+    const phX = timeToX(getCurrentPlayhead());
+    if (phX >= -2 && phX <= w + 2) {
+      ctx.strokeStyle = '#ff9f43';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(phX, 0); ctx.lineTo(phX, h); ctx.stroke();
+    }
+
+    updateHScrollbar();
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function mixHex(hex1, hex2, t) {
+    const p = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const a = p(hex1), b = p(hex2);
+    const r = Math.round(a[0] + (b[0] - a[0]) * t);
+    const g = Math.round(a[1] + (b[1] - a[1]) * t);
+    const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+    return `rgb(${r},${g},${bl})`;
+  }
+
+  function updateLCD() {
+    const t = getCurrentPlayhead();
+    $('lcdTime').textContent = formatTime(t);
+    $('lcdBar').textContent = formatBarBeat(t);
+  }
+
+  function updateStatusBar() {
+    $('stCursor').textContent = `光标: ${formatTime(state.cursorTime)}`;
+    $('stSel').textContent = `选中: ${state.selectedIds.size}`;
+    $('stTotal').textContent = `事件: ${state.events.length}`;
+    $('tabEvCount').textContent = state.events.length;
+  }
+
+  function updateHScrollbar() {
+    const track = $('hScrollTrack');
+    const thumb = $('hScrollThumb');
+    const viewW = gridCanvas.clientWidth || 800;
+    const totalSec = getTimelineMaxDuration();
+    const visibleSec = viewW / state.pxPerSec;
+    const ratio = Math.min(1, visibleSec / totalSec);
+    const trackW = track.clientWidth || 800;
+    const thumbW = Math.max(30, ratio * trackW);
+    const maxScrollX = Math.max(0.001, totalSec - visibleSec * 0.5);
+    const left = Math.min(trackW - thumbW, (state.scrollX / maxScrollX) * (trackW - thumbW));
+    thumb.style.width = `${thumbW}px`;
+    thumb.style.left = `${Math.max(0, left)}px`;
+  }
+
+  function renderAll() {
+    clampScroll();
+    trackSidebarInner.style.transform = `translateY(${-state.scrollY}px)`;
+    renderRuler();
+    renderWaveform();
+    renderGrid();
+    updateLCD();
+    updateStatusBar();
+  }
+
+  /* ============================================================================
+   * 7. TRACK SIDEBAR & INSPECTOR UI
+   * ========================================================================== */
+  function renderSidebar() {
+    const counts = new Map();
+    for (const ev of state.events) counts.set(ev.trackId, (counts.get(ev.trackId) || 0) + 1);
+
+    trackSidebarInner.innerHTML = '';
+    state.tracks.forEach((trk, idx) => {
+      const row = document.createElement('div');
+      row.className = 'track-row-hdr' +
+        (trk.id === state.selectedTrackId ? ' selected-track' : '') +
+        (trk.muted && !trk.solo ? ' muted' : '');
+      row.style.height = `${state.trackHeight}px`;
+
+      row.innerHTML = `
+        <div class="track-color-strip" style="background:${trk.color}" title="点击修改轨道颜色">
+          <input type="color" value="${trk.color}" />
+        </div>
+        <div class="track-info">
+          <div class="track-top-line">
+            <span class="track-index" title="键盘打点快捷键">${idx + 1}</span>
+            <span class="track-name" title="双击重命名">${escapeHtml(trk.name)}</span>
+          </div>
+          <div class="track-controls">
+            <button class="trk-btn ${trk.muted ? 'on-mute' : ''}" data-act="mute" title="静音 / 淡化轨道">M</button>
+            <button class="trk-btn ${trk.solo ? 'on-solo' : ''}" data-act="solo" title="独奏轨道">S</button>
+            <button class="trk-btn ${trk.cue ? 'on-cue' : ''}" data-act="cue" title="此轨事件提示音">🔔</button>
+            <button class="trk-btn ${trk.locked ? 'on-lock' : ''}" data-act="lock" title="锁定轨道防止误改">${trk.locked ? '🔒' : '🔓'}</button>
+            <button class="trk-btn ${stemBuffers.has(trk.id) ? 'has-stem' : ''}" data-act="stem" title="${trk.stemName ? '已加载分轨音频: ' + escapeHtml(trk.stemName) : '加载此轨道独立音频(Stem)'}">🎵</button>
+            <span class="trk-count">${counts.get(trk.id) || 0}</span>
+          </div>
+        </div>
+      `;
+
+      row.addEventListener('mousedown', (e) => {
+        if (e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT') return;
+        state.selectedTrackId = trk.id;
+        renderSidebar();
+        syncInspector();
+        renderGrid();
+      });
+
+      // Color picker
+      const colorInp = row.querySelector('input[type="color"]');
+      colorInp.addEventListener('input', (e) => {
+        trk.color = e.target.value;
+        row.querySelector('.track-color-strip').style.background = trk.color;
+        renderGrid();
+        renderWaveform();
+      });
+      colorInp.addEventListener('change', () => { pushUndo(); syncInspector(); });
+
+      // Double-click rename
+      const nameSpan = row.querySelector('.track-name');
+      nameSpan.addEventListener('dblclick', () => {
+        const inp = document.createElement('input');
+        inp.className = 'track-name-input';
+        inp.value = trk.name;
+        nameSpan.replaceWith(inp);
+        inp.focus(); inp.select();
+        const commit = () => {
+          const v = inp.value.trim();
+          if (v && v !== trk.name) {
+            pushUndo();
+            trk.name = v;
+          }
+          renderSidebar();
+          syncInspector();
+        };
+        inp.addEventListener('blur', commit);
+        inp.addEventListener('keydown', (ke) => {
+          if (ke.key === 'Enter') inp.blur();
+          if (ke.key === 'Escape') { inp.value = trk.name; inp.blur(); }
+        });
+      });
+
+      // Track buttons
+      row.querySelectorAll('.trk-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const act = btn.dataset.act;
+          if (act === 'mute') { trk.muted = !trk.muted; updateLiveGains(); }
+          else if (act === 'solo') { trk.solo = !trk.solo; updateLiveGains(); }
+          else if (act === 'cue') { trk.cue = !trk.cue; }
+          else if (act === 'lock') { trk.locked = !trk.locked; }
+          else if (act === 'stem') {
+            pendingStemTrackId = trk.id;
+            $('stemFileInput').value = '';
+            $('stemFileInput').click();
+            return;
+          }
+          renderSidebar();
+          renderGrid();
+          scheduleAutoSave();
+        });
+      });
+
+      trackSidebarInner.appendChild(row);
+    });
+
+    // Bottom "+ Add Track" button
+    const addDiv = document.createElement('div');
+    addDiv.className = 'add-track-row';
+    addDiv.innerHTML = `<button class="btn" style="width:100%;justify-content:center">+ 添加新分轨</button>`;
+    addDiv.querySelector('button').addEventListener('click', addNewTrack);
+    trackSidebarInner.appendChild(addDiv);
+  }
+
+  function addNewTrack() {
+    pushUndo();
+    const idx = state.tracks.length;
+    const id = uid('t');
+    state.tracks.push({
+      id,
+      name: `Track ${idx + 1}`,
+      color: TRACK_PALETTE[idx % TRACK_PALETTE.length],
+      defaultLabel: `label_${idx + 1}`,
+      pitch: CUE_PITCHES[idx % CUE_PITCHES.length],
+      muted: false, solo: false, cue: true, locked: false, stemName: ''
+    });
+    state.selectedTrackId = id;
+    renderSidebar();
+    syncInspector();
+    renderAll();
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function renderPresetPills() {
+    const box = $('presetPills');
+    box.innerHTML = '';
+    PRESET_LABELS.forEach(lbl => {
+      const p = document.createElement('span');
+      p.className = 'pill' + (state.activeLabel === lbl ? ' active' : '');
+      p.textContent = lbl;
+      p.addEventListener('click', () => {
+        state.activeLabel = state.activeLabel === lbl ? '' : lbl;
+        $('inpActiveLabel').value = state.activeLabel;
+        renderPresetPills();
+        // If events are currently selected, offer quick visual hint
+        if (state.selectedIds.size > 0 && state.activeLabel) {
+          pushUndo();
+          for (const ev of state.events) {
+            if (state.selectedIds.has(ev.id)) ev.label = state.activeLabel;
+          }
+          syncInspector();
+          renderGrid();
+          showToast(`已将 ${state.selectedIds.size} 个选中事件标签设为 "${state.activeLabel}"`);
+        }
+      });
+      box.appendChild(p);
+    });
+  }
+
+  function syncInspector() {
+    // 1. Selected Events Props
+    const selEvents = state.events.filter(e => state.selectedIds.has(e.id));
+    const propTrack = $('propTrack');
+    propTrack.innerHTML = state.tracks.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+
+    if (selEvents.length === 0) {
+      $('noSelBox').style.display = 'flex';
+      $('evPropsBox').style.display = 'none';
+    } else {
+      $('noSelBox').style.display = 'none';
+      $('evPropsBox').style.display = 'flex';
+      if (selEvents.length === 1) {
+        const ev = selEvents[0];
+        $('propHeader').textContent = '单个事件属性';
+        $('propLabel').value = ev.label;
+        $('propTrack').value = ev.trackId;
+        $('propStart').value = ev.start.toFixed(3);
+        $('propEnd').value = ev.end.toFixed(3);
+        $('propDurVal').textContent = (ev.end - ev.start).toFixed(3);
+        $('propTimeRow').style.display = 'grid';
+        $('propDurRow').style.display = 'flex';
+        $('propConf').value = ev.confidence ?? 1;
+        $('propConfVal').textContent = `${Math.round((ev.confidence ?? 1) * 100)}%`;
+        $('propNote').value = ev.note || '';
+      } else {
+        $('propHeader').textContent = `批量编辑 (${selEvents.length} 个事件)`;
+        const allSameLbl = selEvents.every(e => e.label === selEvents[0].label);
+        $('propLabel').value = allSameLbl ? selEvents[0].label : '';
+        $('propLabel').placeholder = allSameLbl ? '' : '(多个不同标签，输入可统一修改)';
+        $('propTrack').value = selEvents[0].trackId;
+        $('propTimeRow').style.display = 'none';
+        $('propDurRow').style.display = 'none';
+        $('propConf').value = selEvents[0].confidence ?? 1;
+        $('propConfVal').textContent = `${Math.round((selEvents[0].confidence ?? 1) * 100)}%`;
+        $('propNote').value = '';
+      }
+    }
+
+    // 2. Event List Tab
+    renderEventList();
+
+    // 3. Selected Track Tab
+    const trk = getTrackById(state.selectedTrackId) || state.tracks[0];
+    if (trk) {
+      $('trkPropName').value = trk.name;
+      $('trkPropDefLabel').value = trk.defaultLabel || '';
+      $('trkPropColor').value = trk.color;
+      $('trkPropPitch').value = trk.pitch || 440;
+      $('trkStemName').textContent = trk.stemName ? `🎵 ${trk.stemName}` : '未加载分轨音频';
+    }
+    updateStatusBar();
+  }
+
+  function renderEventList() {
+    const q = ($('inpSearchEvents').value || '').trim().toLowerCase();
+    const box = $('eventListContainer');
+    const sorted = [...state.events].sort((a, b) => a.start - b.start);
+    const filtered = sorted.filter(ev => {
+      if (!q) return true;
+      const trk = getTrackById(ev.trackId);
+      return (ev.label || '').toLowerCase().includes(q) ||
+             (ev.note || '').toLowerCase().includes(q) ||
+             (trk && trk.name.toLowerCase().includes(q));
+    });
+
+    box.innerHTML = '';
+    if (filtered.length === 0) {
+      box.innerHTML = `<div style="color:var(--text-muted);text-align:center;padding:16px">暂无匹配事件</div>`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const ev of filtered.slice(0, 400)) {
+      const trk = getTrackById(ev.trackId);
+      const item = document.createElement('div');
+      item.className = 'event-list-item' + (state.selectedIds.has(ev.id) ? ' selected' : '');
+      item.innerHTML = `
+        <span class="ev-dot" style="background:${trk ? trk.color : '#fff'}"></span>
+        <span class="ev-lbl">${escapeHtml(ev.label || '(无标签)')}</span>
+        <span class="ev-time">${ev.start.toFixed(2)}s</span>
+      `;
+      item.addEventListener('click', (e) => {
+        if (!e.ctrlKey && !e.shiftKey) state.selectedIds.clear();
+        state.selectedIds.add(ev.id);
+        // Jump view & playhead to event
+        state.playhead = ev.start;
+        if (state.isPlaying) startPlayback(ev.start);
+        const viewW = gridCanvas.clientWidth || 800;
+        const visSec = viewW / state.pxPerSec;
+        if (ev.start < state.scrollX || ev.start > state.scrollX + visSec * 0.85) {
+          state.scrollX = Math.max(0, ev.start - visSec * 0.2);
+        }
+        syncInspector();
+        renderAll();
+      });
+      frag.appendChild(item);
+    }
+    box.appendChild(frag);
+  }
+
+  /* ============================================================================
+   * 8. FL STUDIO CANVAS INTERACTION (Draw, Move, Resize, Right-Erase, Marquee, Slice)
+   * ========================================================================== */
+  const keysDown = { Alt: false, Shift: false, Control: false };
+  let dragState = null;
+
+  function hitTestEvent(x, y) {
+    const trackIdx = yToTrackIdx(y);
+    if (trackIdx < 0 || trackIdx >= state.tracks.length) return null;
+    const trk = state.tracks[trackIdx];
+    const padY = Math.max(4, Math.floor(state.trackHeight * 0.1));
+    const rowTop = trackIdxToY(trackIdx) + padY;
+    const rowBot = trackIdxToY(trackIdx) + state.trackHeight - padY;
+    if (y < rowTop || y > rowBot) return null;
+
+    // Iterate backwards so topmost painted event wins
+    for (let i = state.events.length - 1; i >= 0; i--) {
+      const ev = state.events[i];
+      if (ev.trackId !== trk.id) continue;
+      const x1 = timeToX(ev.start);
+      const x2 = Math.max(x1 + 8, timeToX(ev.end));
+      if (x >= x1 - 3 && x <= x2 + 3) {
+        const edgeThresh = Math.min(8, (x2 - x1) * 0.28);
+        let edge = 'body';
+        if (x <= x1 + edgeThresh) edge = 'left';
+        else if (x >= x2 - edgeThresh) edge = 'right';
+        return { ev, trk, edge };
+      }
+    }
+    return null;
+  }
+
+  function createEventAt(trackIdx, startSec, durSec) {
+    if (trackIdx < 0 || trackIdx >= state.tracks.length) return null;
+    const trk = state.tracks[trackIdx];
+    if (trk.locked) { showToast(`轨道 "${trk.name}" 已锁定`); return null; }
+    const s = Math.max(0, startSec);
+    const d = Math.max(0.02, durSec);
+    const ev = {
+      id: uid('ev'),
+      trackId: trk.id,
+      start: s,
+      end: s + d,
+      label: state.activeLabel.trim() || trk.defaultLabel || 'event',
+      confidence: 1.0,
+      note: ''
+    };
+    state.events.push(ev);
+    if (state.cueSound && trk.cue) {
+      ensureAudioCtx();
+      triggerCueBeep(audioCtx.currentTime, trk.pitch || 440, 0.1);
+    }
+    return ev;
+  }
+
+  function deleteEventById(id) {
+    const idx = state.events.findIndex(e => e.id === id);
+    if (idx >= 0) {
+      const trk = getTrackById(state.events[idx].trackId);
+      if (trk && trk.locked) return false;
+      state.events.splice(idx, 1);
+      state.selectedIds.delete(id);
+      return true;
+    }
+    return false;
+  }
+
+  function openInlineEditor(ev) {
+    const idx = getTrackIdxById(ev.trackId);
+    if (idx < 0) return;
+    const rect = gridCanvas.getBoundingClientRect();
+    const x1 = rect.left + timeToX(ev.start);
+    const y = rect.top + trackIdxToY(idx) + state.trackHeight * 0.15;
+    const w = Math.max(100, (ev.end - ev.start) * state.pxPerSec);
+
+    inlineEditor.style.display = 'block';
+    inlineEditor.style.left = `${Math.max(rect.left + 4, Math.min(window.innerWidth - 150, x1))}px`;
+    inlineEditor.style.top = `${Math.max(rect.top + 4, y)}px`;
+    inlineEditor.style.width = `${Math.min(260, w)}px`;
+    inlineEditor.value = ev.label;
+    inlineEditor.dataset.evId = ev.id;
+    inlineEditor.focus();
+    inlineEditor.select();
+  }
+
+  function commitInlineEditor(save = true) {
+    if (inlineEditor.style.display === 'none') return;
+    const evId = inlineEditor.dataset.evId;
+    const val = inlineEditor.value.trim();
+    inlineEditor.style.display = 'none';
+    if (save && evId) {
+      const ev = state.events.find(e => e.id === evId);
+      if (ev && val !== ev.label) {
+        pushUndo();
+        ev.label = val || 'event';
+        syncInspector();
+        renderGrid();
+      }
+    }
+  }
+  inlineEditor.addEventListener('blur', () => commitInlineEditor(true));
+  inlineEditor.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commitInlineEditor(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); commitInlineEditor(false); }
+    e.stopPropagation();
+  });
+
+  gridCanvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  gridCanvas.addEventListener('mousedown', (e) => {
+    commitInlineEditor(true);
+    const rect = gridCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const t = xToTime(x);
+    const trkIdx = yToTrackIdx(y);
+
+    // Middle mouse: Pan 2D (classic FL Studio!)
+    if (e.button === 1) {
+      e.preventDefault();
+      dragState = {
+        type: 'pan',
+        startX: e.clientX, startY: e.clientY,
+        origScrollX: state.scrollX, origScrollY: state.scrollY
+      };
+      gridCanvas.style.cursor = 'grabbing';
+      return;
+    }
+
+    // Right mouse: Delete / Sweep-Erase (classic FL Studio!)
+    if (e.button === 2) {
+      e.preventDefault();
+      const hit = hitTestEvent(x, y);
+      let pushed = false;
+      if (hit && !hit.trk.locked) {
+        pushUndo(); pushed = true;
+        deleteEventById(hit.ev.id);
+        renderSidebar(); syncInspector(); renderAll();
+      }
+      dragState = { type: 'erase', undoPushed: pushed };
+      setHint('按住右键扫过可连续删除事件');
+      return;
+    }
+
+    if (e.button !== 0) return;
+
+    // Select Mode or Ctrl + Left-Click => Marquee Selection
+    if (state.tool === 'select' || e.ctrlKey) {
+      const hit = hitTestEvent(x, y);
+      if (hit && e.ctrlKey && !e.shiftKey) {
+        // Ctrl+click toggles selection if we don't drag far; still start marquee
+      }
+      if (!e.shiftKey && !e.ctrlKey && !hit) state.selectedIds.clear();
+      dragState = {
+        type: 'marquee',
+        startX: x, startY: y, curX: x, curY: y,
+        additive: e.shiftKey || e.ctrlKey,
+        clickedHitId: hit ? hit.ev.id : null,
+        ctrlClick: e.ctrlKey,
+        origSelected: new Set(state.selectedIds)
+      };
+      renderGrid();
+      return;
+    }
+
+    // Slice Mode (C)
+    if (state.tool === 'slice') {
+      dragState = { type: 'slice', startX: x, startY: y, curX: x, curY: y };
+      setHint('拖动画出切割线，松开即可将交汇事件一分为二 (Alt 自由切割)');
+      return;
+    }
+
+    // Draw / Brush Mode
+    const hit = hitTestEvent(x, y);
+    if (hit) {
+      const { ev, trk, edge } = hit;
+      state.selectedTrackId = trk.id;
+      if (trk.locked) {
+        showToast(`轨道 "${trk.name}" 已锁定`);
+        return;
+      }
+
+      if (e.shiftKey && edge === 'body') {
+        // Shift + Drag = Duplicate & Move!
+        pushUndo();
+        if (!state.selectedIds.has(ev.id)) {
+          state.selectedIds.clear();
+          state.selectedIds.add(ev.id);
+        }
+        const clones = [];
+        const newSel = new Set();
+        for (const orig of state.events) {
+          if (state.selectedIds.has(orig.id)) {
+            const c = { ...orig, id: uid('ev') };
+            clones.push(c);
+            newSel.add(c.id);
+          }
+        }
+        state.events.push(...clones);
+        state.selectedIds = newSel;
+        const origSnap = clones.map(c => ({ id: c.id, start: c.start, end: c.end, trackIdx: getTrackIdxById(c.trackId) }));
+        dragState = { type: 'move', anchorTime: t, anchorTrackIdx: trkIdx, items: origSnap, undoPushed: true };
+        renderSidebar(); syncInspector(); renderAll();
+        return;
+      }
+
+      if (!state.selectedIds.has(ev.id)) {
+        if (!e.shiftKey) state.selectedIds.clear();
+        state.selectedIds.add(ev.id);
+      }
+
+      // Prepare move or resize
+      const selItems = state.events
+        .filter(item => state.selectedIds.has(item.id) && !getTrackById(item.trackId)?.locked)
+        .map(item => ({ id: item.id, start: item.start, end: item.end, trackIdx: getTrackIdxById(item.trackId) }));
+
+      state.lastDuration = ev.end - ev.start;
+
+      if (edge === 'left' || edge === 'right') {
+        dragState = { type: edge === 'left' ? 'resize-l' : 'resize-r', anchorTime: t, primaryId: ev.id, items: selItems, undoPushed: false };
+      } else {
+        dragState = { type: 'move', anchorTime: t, anchorTrackIdx: trkIdx, items: selItems, undoPushed: false };
+      }
+      renderSidebar(); syncInspector(); renderGrid();
+    } else {
+      // Clicked empty space -> Paint new event!
+      if (trkIdx >= 0 && trkIdx < state.tracks.length) {
+        state.selectedTrackId = state.tracks[trkIdx].id;
+        const startT = snapTime(t, e.altKey);
+        const dur = state.tool === 'brush' ? (getSnapInterval() || 0.25) : getDefaultNewDuration();
+        pushUndo();
+        const created = createEventAt(trkIdx, startT, dur);
+        if (created) {
+          state.selectedIds.clear();
+          state.selectedIds.add(created.id);
+          if (state.tool === 'brush') {
+            dragState = { type: 'brush', trackIdx: trkIdx, lastCell: Math.floor((startT - state.offset) / dur), step: dur };
+          } else {
+            dragState = {
+              type: 'move',
+              anchorTime: t,
+              anchorTrackIdx: trkIdx,
+              items: [{ id: created.id, start: created.start, end: created.end, trackIdx: trkIdx }],
+              undoPushed: true
+            };
+          }
+          renderSidebar(); syncInspector(); renderAll();
+        }
+      }
+    }
+  });
+
+  gridCanvas.addEventListener('dblclick', (e) => {
+    const rect = gridCanvas.getBoundingClientRect();
+    const hit = hitTestEvent(e.clientX - rect.left, e.clientY - rect.top);
+    if (hit && !hit.trk.locked) {
+      state.selectedIds.clear();
+      state.selectedIds.add(hit.ev.id);
+      syncInspector();
+      renderGrid();
+      openInlineEditor(hit.ev);
+    }
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    const rect = gridCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const t = Math.max(0, xToTime(x));
+    const trkIdx = yToTrackIdx(y);
+
+    if (e.target === gridCanvas || dragState) {
+      state.cursorTime = t;
+      state.cursorTrackIdx = trkIdx;
+      updateStatusBar();
+    }
+
+    if (!dragState) {
+      if (e.target === gridCanvas) {
+        const hit = hitTestEvent(x, y);
+        state.hoverEventId = hit ? hit.ev.id : null;
+        state.hoverEdge = hit ? hit.edge : null;
+
+        if (state.tool === 'slice') gridCanvas.style.cursor = 'crosshair';
+        else if (state.tool === 'select' || e.ctrlKey) gridCanvas.style.cursor = 'crosshair';
+        else if (hit) {
+          gridCanvas.style.cursor = (hit.edge === 'left' || hit.edge === 'right') ? 'ew-resize' : 'grab';
+          setHint(`[${hit.ev.label}] ${hit.ev.start.toFixed(3)}s → ${hit.ev.end.toFixed(3)}s (时长 ${(hit.ev.end - hit.ev.start).toFixed(3)}s) | 双击改标签 | 右键删除`);
+        } else {
+          gridCanvas.style.cursor = 'default';
+          setHint('左键: 绘制/移动事件 | 拖拽左右边缘: 调整时长 | 右键/扫过: 删除 | Alt: 临时关闭吸附 | 双击: 改标签');
+        }
+        renderGrid();
+      }
+      return;
+    }
+
+    // Active drag handling
+    if (dragState.type === 'pan') {
+      const dx = e.clientX - dragState.startX;
+      const dy = e.clientY - dragState.startY;
+      if (Math.abs(dx) > 3) disengageFollowOnUserScroll();
+      state.scrollX = Math.max(0, dragState.origScrollX - dx / state.pxPerSec);
+      state.scrollY = Math.max(0, dragState.origScrollY - dy);
+      renderAll();
+      return;
+    }
+
+    if (dragState.type === 'erase') {
+      const hit = hitTestEvent(x, y);
+      if (hit && !hit.trk.locked) {
+        if (!dragState.undoPushed) { pushUndo(); dragState.undoPushed = true; }
+        deleteEventById(hit.ev.id);
+        renderSidebar(); syncInspector(); renderAll();
+      }
+      return;
+    }
+
+    if (dragState.type === 'marquee') {
+      dragState.curX = x;
+      dragState.curY = y;
+      const xMin = Math.min(dragState.startX, x), xMax = Math.max(dragState.startX, x);
+      const yMin = Math.min(dragState.startY, y), yMax = Math.max(dragState.startY, y);
+      const newSel = dragState.additive ? new Set(dragState.origSelected) : new Set();
+      for (const ev of state.events) {
+        const idx = getTrackIdxById(ev.trackId);
+        if (idx < 0) continue;
+        const ey1 = trackIdxToY(idx) + 4;
+        const ey2 = trackIdxToY(idx) + state.trackHeight - 4;
+        const ex1 = timeToX(ev.start);
+        const ex2 = Math.max(ex1 + 8, timeToX(ev.end));
+        if (ex2 >= xMin && ex1 <= xMax && ey2 >= yMin && ey1 <= yMax) {
+          newSel.add(ev.id);
+        }
+      }
+      state.selectedIds = newSel;
+      syncInspector();
+      renderGrid();
+      return;
+    }
+
+    if (dragState.type === 'slice') {
+      dragState.curX = x;
+      dragState.curY = y;
+      renderGrid();
+      return;
+    }
+
+    if (dragState.type === 'brush') {
+      const step = dragState.step;
+      const snappedT = snapTime(t, e.altKey);
+      const cell = Math.floor((snappedT - state.offset + 0.0001) / step);
+      const targetTrkIdx = Math.max(0, Math.min(state.tracks.length - 1, trkIdx));
+      if (cell !== dragState.lastCell || targetTrkIdx !== dragState.trackIdx) {
+        dragState.lastCell = cell;
+        dragState.trackIdx = targetTrkIdx;
+        const trk = state.tracks[targetTrkIdx];
+        if (trk && !trk.locked) {
+          const exists = state.events.some(ev => ev.trackId === trk.id && Math.abs(ev.start - snappedT) < 0.01);
+          if (!exists) {
+            createEventAt(targetTrkIdx, snappedT, step);
+            renderSidebar(); syncInspector(); renderAll();
+          }
+        }
+      }
+      return;
+    }
+
+    if (dragState.type === 'move') {
+      const rawDt = t - dragState.anchorTime;
+      const dTrk = trkIdx - dragState.anchorTrackIdx;
+      if (!dragState.undoPushed && (Math.abs(rawDt) > 0.005 || dTrk !== 0)) {
+        pushUndo();
+        dragState.undoPushed = true;
+      }
+      // Compute snapped delta based on first item
+      const ref = dragState.items[0];
+      const newRefStart = snapTime(Math.max(0, ref.start + rawDt), e.altKey);
+      const dt = newRefStart - ref.start;
+
+      for (const orig of dragState.items) {
+        const ev = state.events.find(it => it.id === orig.id);
+        if (!ev) continue;
+        const dur = orig.end - orig.start;
+        ev.start = Math.max(0, orig.start + dt);
+        ev.end = ev.start + dur;
+        const nIdx = Math.max(0, Math.min(state.tracks.length - 1, orig.trackIdx + dTrk));
+        if (!state.tracks[nIdx].locked) ev.trackId = state.tracks[nIdx].id;
+      }
+      renderSidebar(); syncInspector(); renderAll();
+      return;
+    }
+
+    if (dragState.type === 'resize-r' || dragState.type === 'resize-l') {
+      const rawDt = t - dragState.anchorTime;
+      if (!dragState.undoPushed && Math.abs(rawDt) > 0.004) {
+        pushUndo();
+        dragState.undoPushed = true;
+      }
+      const primaryOrig = dragState.items.find(i => i.id === dragState.primaryId) || dragState.items[0];
+      const minDur = 0.02;
+
+      if (dragState.type === 'resize-r') {
+        const snappedEnd = snapTime(Math.max(primaryOrig.start + minDur, primaryOrig.end + rawDt), e.altKey);
+        const dt = snappedEnd - primaryOrig.end;
+        for (const orig of dragState.items) {
+          const ev = state.events.find(it => it.id === orig.id);
+          if (!ev) continue;
+          ev.end = Math.max(orig.start + minDur, orig.end + dt);
+        }
+        const pEv = state.events.find(it => it.id === primaryOrig.id);
+        if (pEv) state.lastDuration = pEv.end - pEv.start;
+      } else {
+        const snappedStart = snapTime(Math.max(0, Math.min(primaryOrig.end - minDur, primaryOrig.start + rawDt)), e.altKey);
+        const dt = snappedStart - primaryOrig.start;
+        for (const orig of dragState.items) {
+          const ev = state.events.find(it => it.id === orig.id);
+          if (!ev) continue;
+          ev.start = Math.max(0, Math.min(orig.end - minDur, orig.start + dt));
+        }
+        const pEv = state.events.find(it => it.id === primaryOrig.id);
+        if (pEv) state.lastDuration = pEv.end - pEv.start;
+      }
+      syncInspector(); renderAll();
+    }
+  });
+
+  gridCanvas.addEventListener('mouseleave', () => {
+    if (!dragState) {
+      state.cursorTrackIdx = -1;
+      state.hoverEventId = null;
+      state.hoverEdge = null;
+      renderGrid();
+    }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (!dragState) return;
+    if (dragState.type === 'marquee' && dragState.clickedHitId && Math.hypot(dragState.curX - dragState.startX, dragState.curY - dragState.startY) < 4) {
+      if (dragState.ctrlClick) {
+        if (dragState.origSelected.has(dragState.clickedHitId)) state.selectedIds.delete(dragState.clickedHitId);
+        else state.selectedIds.add(dragState.clickedHitId);
+      } else {
+        state.selectedIds.clear();
+        state.selectedIds.add(dragState.clickedHitId);
+      }
+      syncInspector();
+    } else if (dragState.type === 'slice') {
+      performSlice(dragState.startX, dragState.startY, dragState.curX, dragState.curY, e.altKey);
+    }
+    dragState = null;
+    gridCanvas.style.cursor = 'default';
+    renderGrid();
+  });
+
+  function performSlice(x1, y1, x2, y2, bypassSnap) {
+    const isClick = Math.hypot(x2 - x1, y2 - y1) < 6;
+    const minY = Math.min(y1, y2) - (isClick ? 2 : 0);
+    const maxY = Math.max(y1, y2) + (isClick ? 2 : 0);
+    const toAdd = [];
+    let sliced = 0;
+
+    for (const ev of state.events) {
+      const idx = getTrackIdxById(ev.trackId);
+      if (idx < 0) continue;
+      const trk = state.tracks[idx];
+      if (trk.locked) continue;
+      const rowMidY = trackIdxToY(idx) + state.trackHeight / 2;
+      if (rowMidY < minY - state.trackHeight * 0.4 || rowMidY > maxY + state.trackHeight * 0.4) continue;
+
+      let cutX = x1;
+      if (!isClick && Math.abs(y2 - y1) > 2) {
+        const ratio = (rowMidY - y1) / (y2 - y1);
+        cutX = x1 + (x2 - x1) * Math.max(0, Math.min(1, ratio));
+      }
+      const cutTime = snapTime(xToTime(cutX), bypassSnap);
+      if (cutTime > ev.start + 0.02 && cutTime < ev.end - 0.02) {
+        if (sliced === 0) pushUndo();
+        const rightHalf = { ...ev, id: uid('ev'), start: cutTime };
+        ev.end = cutTime;
+        toAdd.push(rightHalf);
+        sliced++;
+      }
+    }
+    if (toAdd.length) {
+      state.events.push(...toAdd);
+      renderSidebar(); syncInspector(); renderAll();
+      showToast(`已切割 ${sliced} 个事件`);
+    }
+  }
+
+  /* ============================================================================
+   * 9. RULER, WAVEFORM, SCROLLBAR & WHEEL ZOOM/SCROLL
+   * ========================================================================== */
+  let rulerDrag = null;
+  rulerCanvas.addEventListener('contextmenu', e => e.preventDefault());
+  rulerCanvas.addEventListener('mousedown', (e) => {
+    const rect = rulerCanvas.getBoundingClientRect();
+    const t = Math.max(0, xToTime(e.clientX - rect.left));
+    if (e.button === 2 || e.shiftKey) {
+      // Right-drag on ruler = FL Studio Loop Region Selection!
+      const st = snapTime(t, e.altKey);
+      rulerDrag = { type: 'loop', anchor: st };
+      state.loopStart = st;
+      state.loopEnd = st;
+      state.loopEnabled = true;
+      $('btnLoop').classList.add('active-danger');
+      renderAll();
+    } else if (e.button === 0) {
+      rulerDrag = { type: 'seek' };
+      seekTo(t);
+    }
+  });
+
+  waveCanvas.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const rect = waveCanvas.getBoundingClientRect();
+    const t = Math.max(0, xToTime(e.clientX - rect.left));
+    rulerDrag = { type: 'seek' };
+    seekTo(t);
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!rulerDrag) return;
+    const rect = rulerCanvas.getBoundingClientRect();
+    const t = Math.max(0, xToTime(e.clientX - rect.left));
+    if (rulerDrag.type === 'seek') {
+      seekTo(t);
+    } else if (rulerDrag.type === 'loop') {
+      const st = snapTime(t, e.altKey);
+      state.loopStart = Math.min(rulerDrag.anchor, st);
+      state.loopEnd = Math.max(rulerDrag.anchor, st);
+      renderAll();
+    }
+  });
+  window.addEventListener('mouseup', () => {
+    if (rulerDrag && rulerDrag.type === 'loop') {
+      if (state.loopEnd - state.loopStart < 0.05) {
+        state.loopStart = 0; state.loopEnd = 0; state.loopEnabled = false;
+        $('btnLoop').classList.remove('active-danger');
+        renderAll();
+      }
+    }
+    rulerDrag = null;
+  });
+
+  function seekTo(sec) {
+    state.playhead = Math.max(0, sec);
+    if (state.isPlaying) startPlayback(state.playhead);
+    renderAll();
+  }
+
+  function setFollowPlayhead(on) {
+    state.followPlayhead = !!on;
+    $('btnFollow').classList.toggle('active', state.followPlayhead);
+  }
+
+  function disengageFollowOnUserScroll() {
+    if (state.followPlayhead) setFollowPlayhead(false);
+  }
+
+  function focusPlayhead(ratio = 0.25) {
+    const t = getCurrentPlayhead();
+    const visSec = (gridCanvas.clientWidth || 800) / state.pxPerSec;
+    state.scrollX = Math.max(0, t - visSec * ratio);
+    renderAll();
+  }
+
+  // Wheel zoom & scroll on Grid, Ruler, Waveform, Sidebar
+  function handleWheel(e, isGrid = true) {
+    e.preventDefault();
+    const rect = gridCanvas.getBoundingClientRect();
+    const mouseX = Math.max(0, e.clientX - rect.left);
+
+    if (e.ctrlKey) {
+      // Horizontal zoom anchored at mouse cursor!
+      const timeAtCursor = xToTime(mouseX);
+      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+      state.pxPerSec = Math.max(18, Math.min(800, state.pxPerSec * factor));
+      state.scrollX = Math.max(0, timeAtCursor - mouseX / state.pxPerSec);
+      $('rngZoomX').value = Math.round(state.pxPerSec);
+      renderAll();
+    } else if (e.altKey) {
+      // Vertical zoom (track height)
+      state.trackHeight = Math.max(34, Math.min(120, state.trackHeight + (e.deltaY < 0 ? 6 : -6)));
+      $('rngZoomY').value = state.trackHeight;
+      renderSidebar();
+      renderAll();
+    } else if (e.shiftKey || !isGrid || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      // Horizontal scroll
+      disengageFollowOnUserScroll();
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      state.scrollX = Math.max(0, state.scrollX + (delta * 0.9) / state.pxPerSec);
+      renderAll();
+    } else {
+      // Vertical scroll
+      state.scrollY = Math.max(0, state.scrollY + e.deltaY * 0.7);
+      renderAll();
+    }
+  }
+  gridWrap.addEventListener('wheel', e => handleWheel(e, true), { passive: false });
+  trackSidebar.addEventListener('wheel', e => handleWheel(e, true), { passive: false });
+  rulerCanvas.addEventListener('wheel', e => handleWheel(e, false), { passive: false });
+  waveCanvas.addEventListener('wheel', e => handleWheel(e, false), { passive: false });
+
+  // Horizontal scrollbar dragging
+  let hScrollDrag = null;
+  $('hScrollThumb').addEventListener('mousedown', (e) => {
+    e.stopPropagation();
+    disengageFollowOnUserScroll();
+    hScrollDrag = { startX: e.clientX, origScrollX: state.scrollX };
+    $('hScrollThumb').classList.add('dragging');
+  });
+  $('hScrollTrack').addEventListener('mousedown', (e) => {
+    disengageFollowOnUserScroll();
+    const rect = $('hScrollTrack').getBoundingClientRect();
+    const ratio = (e.clientX - rect.left) / rect.width;
+    state.scrollX = Math.max(0, ratio * getTimelineMaxDuration() - (gridCanvas.clientWidth / state.pxPerSec) * 0.5);
+    renderAll();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!hScrollDrag) return;
+    const trackW = $('hScrollTrack').clientWidth || 800;
+    const thumbW = $('hScrollThumb').clientWidth || 40;
+    const totalSec = getTimelineMaxDuration();
+    const visibleSec = (gridCanvas.clientWidth || 800) / state.pxPerSec;
+    const maxScrollX = Math.max(0.001, totalSec - visibleSec * 0.5);
+    const dx = e.clientX - hScrollDrag.startX;
+    state.scrollX = Math.max(0, Math.min(maxScrollX, hScrollDrag.origScrollX + (dx / Math.max(1, trackW - thumbW)) * maxScrollX));
+    renderAll();
+  });
+  window.addEventListener('mouseup', () => {
+    if (hScrollDrag) {
+      hScrollDrag = null;
+      $('hScrollThumb').classList.remove('dragging');
+    }
+  });
+
+  function fitToAudio() {
+    const w = gridCanvas.clientWidth || 900;
+    const dur = Math.max(4, state.duration);
+    state.pxPerSec = Math.max(18, Math.min(600, (w - 30) / dur));
+    state.scrollX = 0;
+    $('rngZoomX').value = Math.round(state.pxPerSec);
+    renderAll();
+  }
+
+  /* ============================================================================
+   * 10. KEYBOARD SHORTCUTS & REAL-TIME TAP-TO-LABEL (1-9)
+   * ========================================================================== */
+  function isTyping() {
+    const el = document.activeElement;
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    if (el.tagName === 'TEXTAREA') return true;
+    if (el.tagName === 'INPUT') {
+      const t = (el.type || 'text').toLowerCase();
+      return !['range', 'button', 'submit', 'reset', 'checkbox', 'radio', 'color', 'file'].includes(t);
+    }
+    return false;
+  }
+
+  function blurNonTextFocus() {
+    const el = document.activeElement;
+    if (!el || el === document.body) return;
+    if (!isTyping() && typeof el.blur === 'function') el.blur();
+  }
+
+  // Prevent buttons, selects, and sliders from trapping Space / Enter focus
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('button');
+    if (btn) setTimeout(() => btn.blur(), 0);
+  });
+  document.addEventListener('change', (e) => {
+    const el = e.target;
+    if (!el) return;
+    if (el.tagName === 'SELECT' || (el.tagName === 'INPUT' && ['range', 'color', 'checkbox', 'radio', 'file'].includes((el.type || '').toLowerCase()))) {
+      el.blur();
+    }
+  });
+  [gridCanvas, rulerCanvas, waveCanvas, trackSidebar].forEach(el => {
+    el.addEventListener('mousedown', () => {
+      if (document.activeElement && document.activeElement !== inlineEditor && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+    });
+  });
+
+  window.addEventListener('focus', () => setTimeout(blurNonTextFocus, 0));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Alt') keysDown.Alt = true;
+    if (e.key === 'Shift') keysDown.Shift = true;
+    if (e.key === 'Control') keysDown.Control = true;
+
+    // Escape closes open modals first
+    if (e.key === 'Escape') {
+      const openModal = document.querySelector('.modal-backdrop.open');
+      if (openModal) {
+        e.preventDefault();
+        openModal.classList.remove('open');
+        blurNonTextFocus();
+        return;
+      }
+    }
+
+    if (isTyping()) return;
+
+    // Transport: Space (always hijack from buttons/selects/sliders)
+    if (e.code === 'Space') {
+      e.preventDefault();
+      e.stopPropagation();
+      blurNonTextFocus();
+      if (!e.repeat) {
+        state.isPlaying ? pausePlayback() : startPlayback();
+      }
+      return;
+    }
+    if (e.key === 'Home') { e.preventDefault(); stopPlayback(true); return; }
+
+    // Real-time keyboard tap annotation (1..9)
+    if (state.tapRec && !e.ctrlKey && !e.altKey && !e.repeat && e.key >= '1' && e.key <= '9') {
+      const idx = parseInt(e.key, 10) - 1;
+      if (idx < state.tracks.length && !tapHeldEvents.has(idx)) {
+        const nowT = getCurrentPlayhead();
+        pushUndo();
+        const ev = createEventAt(idx, nowT, 0.15);
+        if (ev) {
+          tapHeldEvents.set(idx, ev.id);
+          state.selectedIds.clear();
+          state.selectedIds.add(ev.id);
+          renderSidebar(); syncInspector(); renderAll();
+        }
+      }
+      return;
+    }
+
+    // Undo / Redo
+    if (e.ctrlKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      e.shiftKey ? redo() : undo();
+      return;
+    }
+    if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+
+    // Select All
+    if (e.ctrlKey && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      state.selectedIds.clear();
+      for (const ev of state.events) {
+        if (!getTrackById(ev.trackId)?.locked) state.selectedIds.add(ev.id);
+      }
+      syncInspector(); renderGrid();
+      return;
+    }
+
+    // Copy / Paste
+    if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      const sel = state.events.filter(ev => state.selectedIds.has(ev.id));
+      if (sel.length) {
+        const minS = Math.min(...sel.map(ev => ev.start));
+        state.clipboard = sel.map(ev => ({ ...ev, relStart: ev.start - minS, dur: ev.end - ev.start }));
+        showToast(`已复制 ${sel.length} 个事件`);
+      }
+      return;
+    }
+    if (e.ctrlKey && e.key.toLowerCase() === 'v') {
+      e.preventDefault();
+      if (!state.clipboard.length) return;
+      pushUndo();
+      const baseT = snapTime(getCurrentPlayhead(), e.altKey);
+      const newSel = new Set();
+      for (const item of state.clipboard) {
+        const ev = {
+          id: uid('ev'),
+          trackId: getTrackById(item.trackId) ? item.trackId : state.tracks[0].id,
+          start: baseT + item.relStart,
+          end: baseT + item.relStart + item.dur,
+          label: item.label,
+          confidence: item.confidence,
+          note: item.note
+        };
+        state.events.push(ev);
+        newSel.add(ev.id);
+      }
+      state.selectedIds = newSel;
+      renderSidebar(); syncInspector(); renderAll();
+      showToast(`已粘贴 ${state.clipboard.length} 个事件`);
+      return;
+    }
+
+    // FL Studio Duplicate Right-After (Ctrl+B or Ctrl+D)
+    if (e.ctrlKey && (e.key.toLowerCase() === 'b' || e.key.toLowerCase() === 'd')) {
+      e.preventDefault();
+      duplicateSelection();
+      return;
+    }
+
+    // Quantize (Ctrl+Q)
+    if (e.ctrlKey && e.key.toLowerCase() === 'q') {
+      e.preventDefault();
+      quantizeSelection();
+      return;
+    }
+
+    // Delete
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      deleteSelection();
+      return;
+    }
+
+    // Inline Edit (F2 / Enter)
+    if ((e.key === 'F2' || e.key === 'Enter') && state.selectedIds.size === 1) {
+      e.preventDefault();
+      const id = Array.from(state.selectedIds)[0];
+      const ev = state.events.find(x => x.id === id);
+      if (ev) openInlineEditor(ev);
+      return;
+    }
+
+    // Arrow nudge
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) && state.selectedIds.size > 0) {
+      e.preventDefault();
+      pushUndo();
+      const step = e.altKey ? 0.01 : (getSnapInterval() || 0.05);
+      for (const ev of state.events) {
+        if (!state.selectedIds.has(ev.id)) continue;
+        if (getTrackById(ev.trackId)?.locked) continue;
+        const dur = ev.end - ev.start;
+        if (e.key === 'ArrowLeft') { ev.start = Math.max(0, ev.start - step); ev.end = ev.start + dur; }
+        else if (e.key === 'ArrowRight') { ev.start += step; ev.end = ev.start + dur; }
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          const idx = getTrackIdxById(ev.trackId);
+          const nIdx = Math.max(0, Math.min(state.tracks.length - 1, idx + (e.key === 'ArrowUp' ? -1 : 1)));
+          if (!state.tracks[nIdx].locked) ev.trackId = state.tracks[nIdx].id;
+        }
+      }
+      renderSidebar(); syncInspector(); renderAll();
+      return;
+    }
+
+    // Tool shortcuts
+    const k = e.key.toLowerCase();
+    if (!e.ctrlKey && !e.altKey) {
+      if (k === 'p') setTool('draw');
+      else if (k === 'b') setTool('brush');
+      else if (k === 'e') setTool('select');
+      else if (k === 'c') setTool('slice');
+      else if (k === 'f') { e.preventDefault(); focusPlayhead(0.25); }
+      else if (k === 'l') $('btnLoop').click();
+      else if (k === 'm') $('btnMetro').click();
+      else if (k === 'r') $('btnTapRec').click();
+      else if (e.key === '?') $('helpModal').classList.add('open');
+      else if (e.key === 'Escape') {
+        state.selectedIds.clear();
+        syncInspector(); renderGrid();
+      }
+    }
+  }, true);
+
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Alt') keysDown.Alt = false;
+    if (e.key === 'Shift') keysDown.Shift = false;
+    if (e.key === 'Control') keysDown.Control = false;
+
+    if (!isTyping() && e.code === 'Space') {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    if (state.tapRec && e.key >= '1' && e.key <= '9') {
+      const idx = parseInt(e.key, 10) - 1;
+      const evId = tapHeldEvents.get(idx);
+      if (evId) {
+        tapHeldEvents.delete(idx);
+        const ev = state.events.find(x => x.id === evId);
+        if (ev) {
+          const nowT = getCurrentPlayhead();
+          ev.end = Math.max(ev.start + 0.08, nowT);
+          syncInspector(); renderAll();
+        }
+      }
+    }
+  }, true);
+
+  function setTool(tool) {
+    state.tool = tool;
+    document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+    renderGrid();
+  }
+
+  function deleteSelection() {
+    if (!state.selectedIds.size) return;
+    pushUndo();
+    let count = 0;
+    for (const id of Array.from(state.selectedIds)) {
+      if (deleteEventById(id)) count++;
+    }
+    renderSidebar(); syncInspector(); renderAll();
+    if (count) showToast(`已删除 ${count} 个事件`);
+  }
+
+  function duplicateSelection() {
+    const sel = state.events.filter(ev => state.selectedIds.has(ev.id));
+    if (!sel.length) return;
+    pushUndo();
+    const minS = Math.min(...sel.map(e => e.start));
+    const maxE = Math.max(...sel.map(e => e.end));
+    const span = Math.max(getSnapInterval() || 0.25, maxE - minS);
+    const newSel = new Set();
+    for (const ev of sel) {
+      const c = { ...ev, id: uid('ev'), start: ev.start + span, end: ev.end + span };
+      state.events.push(c);
+      newSel.add(c.id);
+    }
+    state.selectedIds = newSel;
+    renderSidebar(); syncInspector(); renderAll();
+    showToast(`已顺延复制 ${sel.length} 个事件`);
+  }
+
+  function quantizeSelection() {
+    const sel = state.events.filter(ev => state.selectedIds.has(ev.id));
+    if (!sel.length) return;
+    if (state.snap === 'none') { showToast('请先在顶部选择网格吸附精度'); return; }
+    pushUndo();
+    for (const ev of sel) {
+      if (getTrackById(ev.trackId)?.locked) continue;
+      const dur = ev.end - ev.start;
+      ev.start = snapTime(ev.start, false);
+      ev.end = ev.start + dur;
+    }
+    syncInspector(); renderAll();
+    showToast(`已将 ${sel.length} 个事件对齐到网格`);
+  }
+
+  /* ============================================================================
+   * 11. IMPORT & EXPORT (JSON / CSV / Audacity MIR TSV)
+   * ========================================================================== */
+  function buildExportText(fmt) {
+    const sorted = [...state.events].sort((a, b) => a.start - b.start);
+    if (fmt === 'json') {
+      const obj = {
+        format: 'fl-label-v1',
+        audioFile: state.audioName || '',
+        duration: Number(state.duration.toFixed(4)),
+        bpm: state.bpm,
+        offset: state.offset,
+        tracks: state.tracks.map(({ id, name, color, defaultLabel, pitch }) => ({ id, name, color, defaultLabel, pitch })),
+        events: sorted.map(ev => {
+          const trk = getTrackById(ev.trackId);
+          return {
+            id: ev.id,
+            trackId: ev.trackId,
+            track: trk ? trk.name : ev.trackId,
+            start: Number(ev.start.toFixed(4)),
+            end: Number(ev.end.toFixed(4)),
+            duration: Number((ev.end - ev.start).toFixed(4)),
+            label: ev.label,
+            confidence: Number((ev.confidence ?? 1).toFixed(3)),
+            note: ev.note || ''
+          };
+        })
+      };
+      return JSON.stringify(obj, null, 2);
+    }
+    if (fmt === 'csv') {
+      const esc = v => {
+        const s = String(v ?? '');
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const lines = ['track,start,end,duration,label,confidence,note'];
+      for (const ev of sorted) {
+        const trk = getTrackById(ev.trackId);
+        lines.push([
+          esc(trk ? trk.name : ev.trackId),
+          ev.start.toFixed(4),
+          ev.end.toFixed(4),
+          (ev.end - ev.start).toFixed(4),
+          esc(ev.label),
+          (ev.confidence ?? 1).toFixed(3),
+          esc(ev.note || '')
+        ].join(','));
+      }
+      return lines.join('\n');
+    }
+    // Audacity / MIR TSV: start \t end \t [track] label
+    const lines = [];
+    for (const ev of sorted) {
+      const trk = getTrackById(ev.trackId);
+      const tName = trk ? trk.name : ev.trackId;
+      lines.push(`${ev.start.toFixed(4)}\t${ev.end.toFixed(4)}\t${tName}:${ev.label}`);
+    }
+    return lines.join('\n');
+  }
+
+  function refreshExportModal() {
+    const fmt = state.exportFormat;
+    document.querySelectorAll('#exportModal [data-fmt]').forEach(b => b.classList.toggle('active', b.dataset.fmt === fmt));
+    const descs = {
+      json: '完整工程 JSON：保留所有分轨配置、BPM、偏移量、起止时间、Label、置信度与备注，支持无损再次导入。',
+      csv: '标准 CSV 表格：包含 track, start, end, duration, label, confidence, note，可直接用 Excel 或 Python pandas 读取。',
+      tsv: 'Audacity / MIR TXT (Tab分隔)：每行格式为 start[TAB]end[TAB]track:label，兼容 Audacity 与 mir_eval 工具链。'
+    };
+    $('exportDesc').textContent = descs[fmt];
+    $('exportPreview').textContent = buildExportText(fmt);
+  }
+
+  function ensureTrackByName(name) {
+    const clean = (name || 'Track 1').trim();
+    let trk = state.tracks.find(t => t.name === clean || t.id === clean);
+    if (!trk) {
+      const idx = state.tracks.length;
+      trk = {
+        id: uid('t'),
+        name: clean,
+        color: TRACK_PALETTE[idx % TRACK_PALETTE.length],
+        defaultLabel: clean.toLowerCase().replace(/\s+/g, '_'),
+        pitch: CUE_PITCHES[idx % CUE_PITCHES.length],
+        muted: false, solo: false, cue: true, locked: false, stemName: ''
+      };
+      state.tracks.push(trk);
+    }
+    return trk;
+  }
+
+  function parseCSVLine(line) {
+    const out = [];
+    let cur = '', inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQ) {
+        if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') inQ = false;
+        else cur += ch;
+      } else {
+        if (ch === '"') inQ = true;
+        else if (ch === ',') { out.push(cur); cur = ''; }
+        else cur += ch;
+      }
+    }
+    out.push(cur);
+    return out;
+  }
+
+  async function importLabelFile(file) {
+    try {
+      const text = await file.text();
+      const ext = file.name.split('.').pop().toLowerCase();
+      pushUndo();
+
+      if (ext === 'json' || text.trim().startsWith('{') || text.trim().startsWith('[')) {
+        const data = JSON.parse(text);
+        if (data.format === 'fl-label-v1' && Array.isArray(data.tracks)) {
+          state.tracks = data.tracks.map((t, i) => ({
+            id: t.id || uid('t'),
+            name: t.name || `Track ${i + 1}`,
+            color: t.color || TRACK_PALETTE[i % TRACK_PALETTE.length],
+            defaultLabel: t.defaultLabel || 'event',
+            pitch: t.pitch || CUE_PITCHES[i % CUE_PITCHES.length],
+            muted: false, solo: false, cue: true, locked: false, stemName: ''
+          }));
+          if (data.bpm) { state.bpm = Number(data.bpm); $('inpBpm').value = state.bpm; }
+          if (typeof data.offset === 'number') { state.offset = data.offset; $('inpOffset').value = Math.round(state.offset * 1000); }
+          state.events = (data.events || []).map(ev => ({
+            id: ev.id || uid('ev'),
+            trackId: getTrackById(ev.trackId) ? ev.trackId : ensureTrackByName(ev.track || 'Track 1').id,
+            start: Math.max(0, Number(ev.start) || 0),
+            end: Math.max(0.02, Number(ev.end) || (Number(ev.start) || 0) + 0.2),
+            label: String(ev.label ?? 'event'),
+            confidence: ev.confidence !== undefined ? Number(ev.confidence) : 1.0,
+            note: String(ev.note ?? '')
+          }));
+        } else if (Array.isArray(data) || Array.isArray(data.events)) {
+          const arr = Array.isArray(data) ? data : data.events;
+          const imported = [];
+          for (const item of arr) {
+            const trk = ensureTrackByName(item.track || item.instrument || item.channel || 'Imported');
+            const s = Math.max(0, Number(item.start ?? item.onset ?? item.time ?? 0));
+            const e = item.end !== undefined ? Number(item.end) : (s + Number(item.duration ?? 0.25));
+            imported.push({
+              id: uid('ev'),
+              trackId: trk.id,
+              start: s,
+              end: Math.max(s + 0.02, e),
+              label: String(item.label ?? item.name ?? item.tag ?? 'event'),
+              confidence: item.confidence !== undefined ? Number(item.confidence) : 1.0,
+              note: String(item.note ?? '')
+            });
+          }
+          state.events = imported;
+        }
+      } else if (ext === 'csv') {
+        const lines = text.split(/\r?\n/).filter(l => l.trim());
+        const header = parseCSVLine(lines[0]).map(h => h.trim().toLowerCase());
+        const hasHeader = header.includes('start') || header.includes('label');
+        const idxTrack = header.indexOf('track');
+        const idxStart = header.indexOf('start');
+        const idxEnd = header.indexOf('end');
+        const idxDur = header.indexOf('duration');
+        const idxLabel = header.indexOf('label');
+        const idxConf = header.indexOf('confidence');
+        const idxNote = header.indexOf('note');
+
+        const imported = [];
+        for (let i = hasHeader ? 1 : 0; i < lines.length; i++) {
+          const cols = parseCSVLine(lines[i]);
+          if (cols.length < 2) continue;
+          const tName = hasHeader && idxTrack >= 0 ? cols[idxTrack] : (cols.length >= 4 ? cols[0] : 'CSV Track');
+          const trk = ensureTrackByName(tName);
+          const s = Math.max(0, parseFloat(hasHeader && idxStart >= 0 ? cols[idxStart] : cols[cols.length >= 4 ? 1 : 0]) || 0);
+          let e = s + 0.25;
+          if (hasHeader && idxEnd >= 0 && cols[idxEnd] !== '') e = parseFloat(cols[idxEnd]);
+          else if (hasHeader && idxDur >= 0 && cols[idxDur] !== '') e = s + parseFloat(cols[idxDur]);
+          else if (!hasHeader && cols.length >= 3) e = parseFloat(cols[cols.length >= 4 ? 2 : 1]);
+          const lbl = hasHeader && idxLabel >= 0 ? cols[idxLabel] : cols[cols.length - 1];
+          const conf = hasHeader && idxConf >= 0 && cols[idxConf] !== '' ? parseFloat(cols[idxConf]) : 1.0;
+          const note = hasHeader && idxNote >= 0 ? cols[idxNote] : '';
+          imported.push({
+            id: uid('ev'), trackId: trk.id, start: s, end: Math.max(s + 0.02, isFinite(e) ? e : s + 0.2),
+            label: (lbl || 'event').trim(), confidence: isFinite(conf) ? conf : 1.0, note: note || ''
+          });
+        }
+        state.events = imported;
+      } else {
+        // TSV / Audacity TXT
+        const lines = text.split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('#'));
+        const imported = [];
+        for (const line of lines) {
+          const cols = line.split('\t');
+          if (cols.length < 2) continue;
+          const s = Math.max(0, parseFloat(cols[0]) || 0);
+          let e = s + 0.2;
+          let rawLbl = '';
+          if (cols.length === 2) {
+            rawLbl = cols[1];
+          } else {
+            e = Math.max(s + 0.02, parseFloat(cols[1]) || s + 0.2);
+            rawLbl = cols.slice(2).join(' ');
+          }
+          let tName = 'Imported';
+          let lbl = rawLbl.trim();
+          const colonIdx = lbl.indexOf(':');
+          if (colonIdx > 0 && colonIdx < 28) {
+            tName = lbl.slice(0, colonIdx).trim();
+            lbl = lbl.slice(colonIdx + 1).trim();
+          }
+          const trk = ensureTrackByName(tName);
+          imported.push({ id: uid('ev'), trackId: trk.id, start: s, end: e, label: lbl || 'event', confidence: 1.0, note: '' });
+        }
+        state.events = imported;
+      }
+
+      state.selectedIds.clear();
+      if (!masterBuffer && state.events.length) {
+        const maxEnd = Math.max(...state.events.map(ev => ev.end));
+        if (maxEnd > state.duration) state.duration = maxEnd + 2;
+      }
+      if (state.tracks.length && !getTrackById(state.selectedTrackId)) state.selectedTrackId = state.tracks[0].id;
+      renderSidebar();
+      syncInspector();
+      if (!masterBuffer) fitToAudio(); else renderAll();
+      scheduleAutoSave();
+      showToast(`已导入 ${state.events.length} 个标注事件 (${file.name})`);
+    } catch (err) {
+      console.error(err);
+      showToast('标注文件解析失败，请检查文件格式');
+    }
+  }
+
+  /* ============================================================================
+   * 12. UI EVENT WIRING
+   * ========================================================================== */
+  // File inputs
+  $('btnLoadAudio').addEventListener('click', () => { $('audioFileInput').value = ''; $('audioFileInput').click(); });
+  $('audioFileInput').addEventListener('change', (e) => {
+    if (e.target.files[0]) loadMasterAudioFile(e.target.files[0]);
+  });
+  $('stemFileInput').addEventListener('change', (e) => {
+    if (e.target.files[0] && pendingStemTrackId) loadStemAudioFile(pendingStemTrackId, e.target.files[0]);
+  });
+  $('btnImportLabels').addEventListener('click', () => { $('labelFileInput').value = ''; $('labelFileInput').click(); });
+  $('labelFileInput').addEventListener('change', (e) => {
+    if (e.target.files[0]) importLabelFile(e.target.files[0]);
+  });
+  $('btnDemo').addEventListener('click', loadDemoProject);
+
+  // Drag & Drop files anywhere
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('dropOverlay').classList.add('show'); });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('dragleave', () => { dragDepth--; if (dragDepth <= 0) { dragDepth = 0; $('dropOverlay').classList.remove('show'); } });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    $('dropOverlay').classList.remove('show');
+    for (const file of e.dataTransfer.files) {
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (file.type.startsWith('audio/') || ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'].includes(ext)) {
+        loadMasterAudioFile(file);
+      } else if (['json', 'csv', 'tsv', 'txt'].includes(ext)) {
+        importLabelFile(file);
+      }
+    }
+  });
+
+  // Export Modal
+  $('btnExportLabels').addEventListener('click', () => { refreshExportModal(); $('exportModal').classList.add('open'); });
+  $('btnCloseExport').addEventListener('click', () => $('exportModal').classList.remove('open'));
+  $('exportModal').addEventListener('click', (e) => { if (e.target === $('exportModal')) $('exportModal').classList.remove('open'); });
+  document.querySelectorAll('#exportModal [data-fmt]').forEach(btn => {
+    btn.addEventListener('click', () => { state.exportFormat = btn.dataset.fmt; refreshExportModal(); });
+  });
+  $('btnCopyExport').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(buildExportText(state.exportFormat));
+    showToast('已复制到剪贴板');
+  });
+  $('btnDownloadExport').addEventListener('click', () => {
+    const ext = state.exportFormat === 'tsv' ? 'txt' : state.exportFormat;
+    const base = (state.audioName || 'labels').replace(/\.[^.]+$/, '');
+    const blob = new Blob([buildExportText(state.exportFormat)], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `${base}_labels.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`已导出 ${base}_labels.${ext}`);
+  });
+
+  // Help Modal
+  $('btnHelp').addEventListener('click', () => $('helpModal').classList.add('open'));
+  $('btnCloseHelp').addEventListener('click', () => $('helpModal').classList.remove('open'));
+  $('btnOkHelp').addEventListener('click', () => $('helpModal').classList.remove('open'));
+  $('helpModal').addEventListener('click', (e) => { if (e.target === $('helpModal')) $('helpModal').classList.remove('open'); });
+
+  // Tools
+  document.querySelectorAll('[data-tool]').forEach(btn => {
+    btn.addEventListener('click', () => setTool(btn.dataset.tool));
+  });
+
+  // Transport
+  $('btnPlay').addEventListener('click', () => state.isPlaying ? pausePlayback() : startPlayback());
+  $('btnStop').addEventListener('click', () => stopPlayback(true));
+  $('btnLoop').addEventListener('click', () => {
+    state.loopEnabled = !state.loopEnabled;
+    if (state.loopEnabled && state.loopEnd <= state.loopStart) {
+      state.loopStart = 0;
+      state.loopEnd = Math.min(state.duration, 8);
+    }
+    $('btnLoop').classList.toggle('active-danger', state.loopEnabled);
+    renderAll();
+  });
+  $('selRate').addEventListener('change', (e) => {
+    setPlaybackRate(parseFloat(e.target.value));
+  });
+  $('btnMetro').addEventListener('click', () => {
+    state.metronome = !state.metronome;
+    $('btnMetro').classList.toggle('active', state.metronome);
+    showToast(state.metronome ? '节拍器已开启' : '节拍器已关闭');
+  });
+  $('btnCue').addEventListener('click', () => {
+    state.cueSound = !state.cueSound;
+    $('btnCue').classList.toggle('active-mint', state.cueSound);
+    showToast(state.cueSound ? '事件提示音已开启' : '事件提示音已关闭');
+  });
+  $('btnTapRec').addEventListener('click', () => {
+    state.tapRec = !state.tapRec;
+    $('btnTapRec').classList.toggle('active-danger', state.tapRec);
+    showToast(state.tapRec ? '键盘实时打点已开启：播放时按数字键 1-9 在对应轨道记录事件' : '键盘实时打点已关闭');
+  });
+
+  // BPM, Tap Tempo, Offset, Snap
+  $('inpBpm').addEventListener('change', (e) => {
+    state.bpm = Math.max(30, Math.min(300, parseFloat(e.target.value) || 120));
+    e.target.value = state.bpm;
+    renderAll();
+    scheduleAutoSave();
+  });
+  const tapTimes = [];
+  $('btnTapBpm').addEventListener('click', () => {
+    const now = performance.now();
+    if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 2000) tapTimes.length = 0;
+    tapTimes.push(now);
+    if (tapTimes.length > 8) tapTimes.shift();
+    if (tapTimes.length >= 2) {
+      let sum = 0;
+      for (let i = 1; i < tapTimes.length; i++) sum += tapTimes[i] - tapTimes[i - 1];
+      const avg = sum / (tapTimes.length - 1);
+      state.bpm = Math.round((60000 / avg) * 2) / 2;
+      $('inpBpm').value = state.bpm;
+      renderAll();
+      scheduleAutoSave();
+    }
+  });
+  $('inpOffset').addEventListener('change', (e) => {
+    state.offset = (parseFloat(e.target.value) || 0) / 1000;
+    renderAll();
+    scheduleAutoSave();
+  });
+  $('selSnap').addEventListener('change', (e) => {
+    state.snap = e.target.value;
+    renderGrid();
+  });
+
+  // Undo / Redo / Inspector toggle
+  $('btnUndo').addEventListener('click', undo);
+  $('btnRedo').addEventListener('click', redo);
+  $('btnToggleInspector').addEventListener('click', () => {
+    const collapsed = $('inspector').classList.toggle('collapsed');
+    $('btnToggleInspector').classList.toggle('active', !collapsed);
+    setTimeout(renderAll, 160);
+  });
+
+  // Subbar controls
+  $('inpActiveLabel').addEventListener('input', (e) => {
+    state.activeLabel = e.target.value;
+    renderPresetPills();
+  });
+  $('btnWaveBg').addEventListener('click', () => {
+    state.showWaveBg = !state.showWaveBg;
+    $('btnWaveBg').classList.toggle('active', state.showWaveBg);
+    renderGrid();
+  });
+  $('btnFocusPlayhead').addEventListener('click', () => {
+    focusPlayhead(0.25);
+  });
+  $('btnFollow').addEventListener('click', () => {
+    setFollowPlayhead(!state.followPlayhead);
+    if (state.followPlayhead) focusPlayhead(0.2);
+  });
+  $('rngZoomX').addEventListener('input', (e) => {
+    const centerTime = state.scrollX + (gridCanvas.clientWidth / state.pxPerSec) * 0.5;
+    state.pxPerSec = parseFloat(e.target.value);
+    state.scrollX = Math.max(0, centerTime - (gridCanvas.clientWidth / state.pxPerSec) * 0.5);
+    renderAll();
+  });
+  $('rngZoomY').addEventListener('input', (e) => {
+    state.trackHeight = parseInt(e.target.value, 10);
+    renderSidebar();
+    renderAll();
+  });
+  $('btnFit').addEventListener('click', fitToAudio);
+  $('btnAddTrackTop').addEventListener('click', addNewTrack);
+
+  // Music volume & mute (toolbar) + Cue/Metronome volume (corner)
+  function syncMusicVolUI() {
+    const eff = getEffectiveMusicVol();
+    $('rngMusicVol').value = state.musicVol;
+    $('lblMusicVol').textContent = state.musicMuted ? '静音' : `${Math.round(state.musicVol * 100)}%`;
+    $('lblMusicVol').style.color = state.musicMuted ? 'var(--danger)' : 'var(--mint)';
+    $('btnMusicMute').textContent = (state.musicMuted || eff === 0) ? '🔇' : (eff < 0.45 ? '🔉' : '🔊');
+  }
+  $('rngMusicVol').addEventListener('input', (e) => {
+    state.musicVol = parseFloat(e.target.value);
+    if (state.musicVol > 0 && state.musicMuted) state.musicMuted = false;
+    syncMusicVolUI();
+    updateLiveGains();
+  });
+  $('btnMusicMute').addEventListener('click', () => {
+    state.musicMuted = !state.musicMuted;
+    syncMusicVolUI();
+    updateLiveGains();
+  });
+  $('rngCueVol').addEventListener('input', (e) => {
+    state.cueVol = parseFloat(e.target.value);
+    $('lblCueVol').textContent = `${Math.round(state.cueVol * 100)}%`;
+  });
+
+  // Inspector Tabs
+  document.querySelectorAll('.insp-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.insp-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const k = tab.dataset.tab;
+      $('inspBodyProps').style.display = k === 'props' ? 'flex' : 'none';
+      $('inspBodyList').style.display = k === 'list' ? 'flex' : 'none';
+      $('inspBodyTrack').style.display = k === 'track' ? 'flex' : 'none';
+      syncInspector();
+    });
+  });
+
+  // Inspector Event Props Editing
+  $('propLabel').addEventListener('change', (e) => {
+    if (!state.selectedIds.size) return;
+    pushUndo();
+    const v = e.target.value.trim() || 'event';
+    for (const ev of state.events) if (state.selectedIds.has(ev.id)) ev.label = v;
+    renderGrid(); renderEventList();
+  });
+  $('propTrack').addEventListener('change', (e) => {
+    if (!state.selectedIds.size) return;
+    pushUndo();
+    for (const ev of state.events) if (state.selectedIds.has(ev.id)) ev.trackId = e.target.value;
+    renderSidebar(); renderAll(); renderEventList();
+  });
+  $('propStart').addEventListener('change', (e) => {
+    if (state.selectedIds.size !== 1) return;
+    const ev = state.events.find(x => state.selectedIds.has(x.id));
+    if (!ev) return;
+    pushUndo();
+    const s = Math.max(0, parseFloat(e.target.value) || 0);
+    ev.start = Math.min(s, ev.end - 0.02);
+    syncInspector(); renderAll();
+  });
+  $('propEnd').addEventListener('change', (e) => {
+    if (state.selectedIds.size !== 1) return;
+    const ev = state.events.find(x => state.selectedIds.has(x.id));
+    if (!ev) return;
+    pushUndo();
+    const en = parseFloat(e.target.value) || (ev.start + 0.1);
+    ev.end = Math.max(ev.start + 0.02, en);
+    state.lastDuration = ev.end - ev.start;
+    syncInspector(); renderAll();
+  });
+  $('propConf').addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    $('propConfVal').textContent = `${Math.round(v * 100)}%`;
+    for (const ev of state.events) if (state.selectedIds.has(ev.id)) ev.confidence = v;
+    renderGrid();
+  });
+  $('propConf').addEventListener('change', () => scheduleAutoSave());
+  $('propNote').addEventListener('change', (e) => {
+    if (!state.selectedIds.size) return;
+    pushUndo();
+    for (const ev of state.events) if (state.selectedIds.has(ev.id)) ev.note = e.target.value;
+    renderGrid();
+  });
+  $('btnDelSelected').addEventListener('click', deleteSelection);
+  $('btnQuantizeSel').addEventListener('click', quantizeSelection);
+  $('btnDupSel').addEventListener('click', duplicateSelection);
+  $('btnClearLoop').addEventListener('click', () => {
+    state.loopEnabled = false; state.loopStart = 0; state.loopEnd = 0;
+    $('btnLoop').classList.remove('active-danger');
+    renderAll();
+  });
+  $('btnClearEvents').addEventListener('click', () => {
+    if (!state.events.length) return;
+    if (!confirm(`确定要清空全部 ${state.events.length} 个标注事件吗？(可按 Ctrl+Z 撤销)`)) return;
+    pushUndo();
+    state.events = [];
+    state.selectedIds.clear();
+    renderSidebar(); syncInspector(); renderAll();
+  });
+  $('inpSearchEvents').addEventListener('input', renderEventList);
+
+  // Track Inspector Controls
+  $('trkPropName').addEventListener('change', (e) => {
+    const trk = getTrackById(state.selectedTrackId);
+    if (!trk) return;
+    pushUndo();
+    trk.name = e.target.value.trim() || trk.name;
+    renderSidebar(); syncInspector();
+  });
+  $('trkPropDefLabel').addEventListener('change', (e) => {
+    const trk = getTrackById(state.selectedTrackId);
+    if (!trk) return;
+    pushUndo();
+    trk.defaultLabel = e.target.value.trim();
+  });
+  $('trkPropColor').addEventListener('input', (e) => {
+    const trk = getTrackById(state.selectedTrackId);
+    if (!trk) return;
+    trk.color = e.target.value;
+    renderSidebar(); renderAll();
+  });
+  $('trkPropPitch').addEventListener('change', (e) => {
+    const trk = getTrackById(state.selectedTrackId);
+    if (!trk) return;
+    trk.pitch = Math.max(80, Math.min(2500, parseFloat(e.target.value) || 440));
+    scheduleAutoSave();
+  });
+  $('btnLoadTrackStem').addEventListener('click', () => {
+    pendingStemTrackId = state.selectedTrackId;
+    $('stemFileInput').value = '';
+    $('stemFileInput').click();
+  });
+  $('btnClearTrackStem').addEventListener('click', () => {
+    const trk = getTrackById(state.selectedTrackId);
+    if (!trk) return;
+    stemBuffers.delete(trk.id);
+    trk.stemName = '';
+    renderSidebar(); syncInspector(); renderAll();
+  });
+  $('btnMoveTrackUp').addEventListener('click', () => {
+    const idx = getTrackIdxById(state.selectedTrackId);
+    if (idx <= 0) return;
+    pushUndo();
+    [state.tracks[idx - 1], state.tracks[idx]] = [state.tracks[idx], state.tracks[idx - 1]];
+    renderSidebar(); renderAll();
+  });
+  $('btnMoveTrackDown').addEventListener('click', () => {
+    const idx = getTrackIdxById(state.selectedTrackId);
+    if (idx < 0 || idx >= state.tracks.length - 1) return;
+    pushUndo();
+    [state.tracks[idx + 1], state.tracks[idx]] = [state.tracks[idx], state.tracks[idx + 1]];
+    renderSidebar(); renderAll();
+  });
+  $('btnDelTrack').addEventListener('click', () => {
+    if (state.tracks.length <= 1) { showToast('至少保留一条轨道'); return; }
+    const trk = getTrackById(state.selectedTrackId);
+    if (!trk) return;
+    const evCnt = state.events.filter(e => e.trackId === trk.id).length;
+    if (evCnt > 0 && !confirm(`轨道 "${trk.name}" 内有 ${evCnt} 个事件，删除轨道将一并删除这些事件，确定吗？`)) return;
+    pushUndo();
+    state.tracks = state.tracks.filter(t => t.id !== trk.id);
+    state.events = state.events.filter(e => e.trackId !== trk.id);
+    stemBuffers.delete(trk.id);
+    state.selectedTrackId = state.tracks[0].id;
+    renderSidebar(); syncInspector(); renderAll();
+  });
+
+  /* ============================================================================
+   * 13. ANIMATION LOOP & INIT
+   * ========================================================================== */
+  function animLoop() {
+    if (state.isPlaying) {
+      const t = getCurrentPlayhead();
+      // Live update held tap-to-label events
+      for (const [, evId] of tapHeldEvents) {
+        const ev = state.events.find(x => x.id === evId);
+        if (ev) ev.end = Math.max(ev.start + 0.08, t);
+      }
+      // Follow playhead smoothly (page-turn only; user scroll disengages follow instead of locking)
+      if (state.followPlayhead) {
+        const visSec = (gridCanvas.clientWidth || 800) / state.pxPerSec;
+        if (t > state.scrollX + visSec * 0.88 || t < state.scrollX - 0.1) {
+          state.scrollX = Math.max(0, t - visSec * 0.15);
+        }
+      }
+      renderRuler();
+      renderWaveform();
+      renderGrid();
+      updateLCD();
+    } else if (state.activeFlash.size > 0) {
+      renderGrid();
+    }
+    requestAnimationFrame(animLoop);
+  }
+
+  window.addEventListener('resize', renderAll);
+
+  // Initialize
+  loadAutoSave();
+  renderPresetPills();
+  renderSidebar();
+  syncInspector();
+  updateUndoButtons();
+  renderAll();
+  requestAnimationFrame(animLoop);
+})();
+</script>
+</body>
+</html>

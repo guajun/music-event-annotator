@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fl-label.local/schemas/fl-label-v1.schema.json",
+  "title": "FL-Label Multi-Track Music Discrete Event Annotation Schema (v1)",
+  "description": "用于音乐分轨离散事件标注与预览的标准 JSON 格式定义 (fl-label-v1)",
+  "type": "object",
+  "required": ["format", "tracks", "events"],
+  "additionalProperties": true,
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "fl-label-v1",
+      "description": "格式版本号，固定为 'fl-label-v1'"
+    },
+    "audioFile": {
+      "type": "string",
+      "default": "",
+      "description": "关联的主音频文件名（可选，仅作元信息记录）"
+    },
+    "duration": {
+      "type": "number",
+      "minimum": 0,
+      "description": "音频或工程总时长，单位：秒 (s)"
+    },
+    "bpm": {
+      "type": "number",
+      "minimum": 30,
+      "maximum": 300,
+      "default": 120,
+      "description": "曲速 (Beats Per Minute)，用于节拍网格对齐"
+    },
+    "offset": {
+      "type": "number",
+      "default": 0,
+      "description": "第一拍网格起始偏移量，单位：秒 (s)，可为正数或负数"
+    },
+    "tracks": {
+      "type": "array",
+      "minItems": 1,
+      "description": "分轨定义列表（按界面从上到下的显示顺序排列）",
+      "items": {
+        "$ref": "#/$defs/Track"
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "离散标注事件列表（导出时默认按 start 升序排列）",
+      "items": {
+        "$ref": "#/$defs/Event"
+      }
+    }
+  },
+  "$defs": {
+    "Track": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "轨道唯一标识（如 't1', 'kick_track'），供 event.trackId 引用"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "轨道显示名称（如 'Kick (底鼓)'、'Vocal'）"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "default": "#ff6b6b",
+          "description": "轨道与事件块的十六进制主题色 (#RRGGBB)"
+        },
+        "defaultLabel": {
+          "type": "string",
+          "default": "event",
+          "description": "在此轨道绘制新事件时的默认标签名"
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": 80,
+          "maximum": 2500,
+          "default": 440,
+          "description": "此轨道事件提示音的默认频率 (Hz)"
+        }
+      }
+    },
+    "Event": {
+      "type": "object",
+      "required": ["trackId", "start", "end", "label"],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "事件唯一标识（导入时省略则自动生成）"
+        },
+        "trackId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "所属分轨 ID，应匹配 tracks[].id；若未匹配则回退按 track 名称查找或自动建轨"
+        },
+        "track": {
+          "type": "string",
+          "description": "所属分轨名称（冗余可读字段，便于下游脚本直接读取而无需查 tracks 表）"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "description": "事件起始时间，单位：秒 (s)，导出精度为小数点后 4 位"
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0.02,
+          "description": "事件结束时间，单位：秒 (s)，必须严格大于 start（工具内最小事件时长为 0.02s）"
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0.02,
+          "description": "事件持续时长 (end - start)，单位：秒 (s)（导出时自动计算写入）"
+        },
+        "label": {
+          "type": "string",
+          "description": "离散事件标签文本（如 'kick', 'snare_rim', 'C5', 'Chorus'）"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1,
+          "description": "置信度或力度强度，取值范围 [0.0, 1.0]"
+        },
+        "note": {
+          "type": "string",
+          "default": "",
+          "description": "可选备注或扩展描述信息"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "format": "fl-label-v1",
+      "audioFile": "demo_song.wav",
+      "duration": 8.0,
+      "bpm": 120,
+      "offset": 0,
+      "tracks": [
+        {
+          "id": "t1",
+          "name": "Kick",
+          "color": "#ff6b6b",
+          "defaultLabel": "kick",
+          "pitch": 150
+        },
+        {
+          "id": "t2",
+          "name": "Snare",
+          "color": "#ff9f43",
+          "defaultLabel": "snare",
+          "pitch": 290
+        }
+      ],
+      "events": [
+        {
+          "id": "ev_1",
+          "trackId": "t1",
+          "track": "Kick",
+          "start": 0.0,
+          "end": 0.2,
+          "duration": 0.2,
+          "label": "kick_downbeat",
+          "confidence": 1.0,
+          "note": ""
+        },
+        {
+          "id": "ev_2",
+          "trackId": "t2",
+          "track": "Snare",
+          "start": 0.5,
+          "end": 0.72,
+          "duration": 0.22,
+          "label": "snare",
+          "confidence": 0.95,
+          "note": "accent"
+        }
+      ]
+    }
+  ]
+}
